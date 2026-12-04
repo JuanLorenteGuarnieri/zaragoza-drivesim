@@ -1,0 +1,31 @@
+{
+  "name": "zaragoza-drivesim",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Simulador de conducción urbana de Zaragoza (estático, GitHub Pages).",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.sim-core.json --noEmit && tsc -p tsconfig.app.json --noEmit",
+    "test": "vitest run",
+    "verify:dist": "node scripts/check-dist-base.mjs dist",
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify:dist"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

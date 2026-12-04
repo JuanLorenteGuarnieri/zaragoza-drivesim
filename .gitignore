@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.local
+.env
+.DS_Store
+# Datos geográficos: nunca originales en el repo (ver docs/DATA_SOURCES.md)
+data/raw/
+data/work/
+tools/.venv/
+__pycache__/
