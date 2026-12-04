@@ -19,7 +19,7 @@ Todo lo que se ejecuta en producción son recursos estáticos y lógica en el na
 Más trabajo de empaquetado de datos; sin `SharedArrayBuffer` garantizado; sin sincronización entre dispositivos.
 
 ## Consecuencias
-Fácil: despliegue y reversión simples, sin operaciones. Difícil: presupuestos de tamaño estrictos; control de caché limitado. Revisar si el proyecto se monetiza (condiciones de Pages) o supera el ancho de banda.
+Fácil: despliegue y reversión simples, sin operaciones. Difícil: presupuestos de tamaño estrictos; control de caché limitado. El proyecto es no comercial (decisión del 04/12/2026) y encaja en las condiciones de Pages; revisar si eso cambia o supera el ancho de banda.
 
 ## Acciones
 1. [x] Workflow de Actions. 2. [ ] Ejecutar S-03 en Pages real. 3. [ ] Definir umbral para activar plan C.

@@ -23,7 +23,8 @@ public/probe/                  recursos del sondeo (Range, WebAssembly)
 src/
   app/                         assetUrl, sondeo de capacidades
   sim-core/                    simulación SIN DOM (impuesto por tsconfig.sim-core.json)
-  App.tsx, main.tsx            UI mínima (hito M0)
+  lab/                         banco de pruebas de conducción (#/lab, S-06)
+  App.tsx, HomePage.tsx, main.tsx   enrutado por hash, portada con el sondeo M0
 tools/                         pipeline geográfico Python (Fase 1; solo desarrollo)
 data/                          fixtures y sobrescrituras; NUNCA datos originales
 docs/                          documentación (ver abajo)
@@ -41,7 +42,7 @@ Estructura prevista al crecer (no creada todavía): `src/render`, `src/sim-core/
 | `docs/DEPLOYMENT.md` | Despliegue en GitHub Pages |
 | `docs/TEST_PLAN.md` · `docs/PERFORMANCE.md` | Pruebas y presupuestos |
 | `docs/decisions/` | ADRs |
-| `docs/modules/` | Física, tráfico/peatones, evaluador DGT, datos/persistencia, pipeline |
+| `docs/modules/` | Física, banco de pruebas, tráfico/peatones, evaluador DGT, datos/persistencia, pipeline |
 
 ## Licencias y atribución de datos
 El código y los datos tendrán licencias separadas (por decidir). Los datos geográficos conservan las licencias de sus fuentes y se atribuyen en la aplicación y en cada `manifest.json`. Ver `docs/DATA_SOURCES.md`.

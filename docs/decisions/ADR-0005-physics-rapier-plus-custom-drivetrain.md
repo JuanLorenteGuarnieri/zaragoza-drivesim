@@ -22,5 +22,8 @@ Mayor esfuerzo de modelado y calibración a cambio de control total y valor educ
 ## Criterios de paso (S-05/S-06)
 Sin divergencia a 60/120/240 Hz en 10 min; precisión adecuada a ±2 km (si no, origen flotante/f64); latencia worker ≤ 1 fotograma extra; calado/arranque/pendiente conformes a `vehicle-physics.md` §4.
 
+## Evidencia parcial (04/12/2026)
+El prototipo longitudinal propio (S-06) es estable de 60 a 240 Hz y reproduce calado, punto de fricción, freno motor y arranque en pendiente (`docs/research/SPIKE_RESULTS.md`). Esto respalda la viabilidad de la **transmisión propia**, pero **no** valida el acoplamiento con Rapier ni la comparación con Jolt (S-05), ni la sensación con teclado.
+
 ## Acciones
-[ ] Prototipo en Node · [ ] Comparar con Jolt (bindings) · [ ] Confirmar licencia de Rapier · [ ] Actualizar ADR.
+[x] Prototipo en Node (longitudinal) · [ ] Comparar con Jolt (bindings) · [ ] Confirmar licencia de Rapier · [ ] Actualizar ADR.

@@ -42,7 +42,7 @@ Backend, cuentas, sincronización entre dispositivos, multijugador, móvil/táct
 ## 6. Riesgos de producto
 - **Licencias de datos** (puede obligar a cambiar de fuente o de zona). Ver informe de viabilidad R1–R3.
 - **Teclado como periférico** limita el realismo del embrague → asistentes y soporte futuro de mando/volante.
-- **GitHub Pages** no admite uso comercial como negocio: si el proyecto se monetiza, reevaluar hosting.
+- **GitHub Pages** no admite uso comercial como negocio: el proyecto es **no comercial** (decisión del 04/12/2026) y encaja; si eso cambiara, reevaluar hosting.
 - **Expectativas:** no vender el simulador como garantía de aprobado.
 
 ## 7. Aspectos legales y de marca
@@ -55,4 +55,4 @@ Backend, cuentas, sincronización entre dispositivos, multijugador, móvil/táct
 2. Modelo de coche de referencia para calibrar la física.
 3. Dominio propio (sí/no, cuándo).
 4. Idioma de la interfaz (español primero; ¿inglés?).
-5. Postura sobre monetización (afecta al alojamiento).
+5. ~~Postura sobre monetización~~ — **Resuelto (04/12/2026):** proyecto no comercial.

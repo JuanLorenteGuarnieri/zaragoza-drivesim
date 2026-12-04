@@ -8,8 +8,13 @@
 | Sintaxis del workflow YAML (`yaml.safe_load`) | **Ejecutada**, correcta |
 | `resolveBase` (6 casos) | **Ejecutada**, resultados esperados |
 | `check-dist-base.mjs` (correcto, base errónea, recurso inexistente) | **Ejecutada**, comportamiento esperado |
-| `npm ci`, `tsc`, `vitest`, `vite build` | **No ejecutadas** (sin red para `npm`); ejecutar T0-01 |
-| Despliegue real en Pages, E2E, rendimiento, spikes | **No ejecutados** |
+| `npm run ci` (instalación, `tsc`, `vitest`, `vite build`, `verify:dist`) | **Ejecutada por el propietario en su equipo (04/12/2026): pasa.** Informado por él; no reproducido por mí |
+| Sondeo M0 con `npm run dev` | **Ejecutado por el propietario**; resultados en `docs/research/SPIKE_RESULTS.md` (solo servidor local de Vite, **no** Pages) |
+| 42 pruebas de `sim-core` y `src/lab` (tren motriz, reloj, conductor, sesión, teclas, ruta) | **Ejecutadas por Claude con un mini-sustituto de vitest** y pasan; **pendiente confirmar con `npm run ci`** (Vitest real) |
+| `tsc` estricto sobre `src/sim-core` y sobre la app | **Ejecutado por Claude** con tipos simulados de vitest, react y vite: sin errores. No valida la API real de React |
+| Interfaz `#/lab` (`LabPage.tsx`) en un navegador | **No ejecutada.** Pendiente de que el propietario la pruebe (`docs/modules/driving-lab.md`) |
+| Comprobación por mutación (4 del tren motriz + 7 del conductor, sesión y reloj) | **Ejecutada por Claude**; ver `SPIKE_RESULTS.md` |
+| Despliegue real en Pages (S-03 completo), E2E, rendimiento, resto de spikes | **No ejecutados** |
 
 ## 2. Pirámide de pruebas
 | Nivel | Herramienta | Qué cubre |

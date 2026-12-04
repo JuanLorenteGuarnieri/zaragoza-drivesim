@@ -60,7 +60,7 @@ No van en el repo. El job de build descargará los activos de la release `data-v
 Revertir el commit en `main` (o relanzar un workflow anterior desde Actions) vuelve a desplegar la versión previa. Los datos están versionados por release, de modo que app y datos pueden retroceder por separado.
 
 ## 10. Límites y condiciones (verificados 03/12/2026)
-Sitio publicado ≤ 1 GB; despliegue con tiempo máximo de 10 min; ancho de banda con límite blando de 100 GB/mes; **no apto para negocio comercial/SaaS**. Con workflow propio no aplica el límite de 10 compilaciones por hora.
+Sitio publicado ≤ 1 GB; despliegue con tiempo máximo de 10 min; ancho de banda con límite blando de 100 GB/mes; **no apto para negocio comercial/SaaS** (el proyecto es no comercial, así que encaja). Con workflow propio no aplica el límite de 10 compilaciones por hora.
 
 ## 11. Problemas frecuentes
 | Síntoma | Causa probable | Acción |

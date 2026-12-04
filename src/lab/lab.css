@@ -1,0 +1,41 @@
+.lab { --bg: #f6f8fa; --card: #ffffff; --fg: #1f2328; --muted: #57606a; --line: #d0d7de; --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
+  font-family: system-ui, sans-serif; color: var(--fg); background: var(--bg); min-height: 100vh; padding: 12px; box-sizing: border-box; }
+@media (prefers-color-scheme: dark) {
+  .lab { --bg: #0d1117; --card: #161b22; --fg: #e6edf3; --muted: #9da7b3; --line: #30363d; --accent: #58a6ff; --ok: #3fb950; --warn: #d29922; --bad: #f85149; }
+}
+.lab * { box-sizing: border-box; }
+.lab a { color: var(--accent); }
+.lab h1 { font-size: 1.2rem; margin: 0 0 4px; }
+.lab h2 { font-size: 0.95rem; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.lab-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-width: 1200px; margin: 0 auto; }
+.lab-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.lab-top { display: flex; align-items: center; justify-content: space-between; max-width: 1200px; margin: 0 auto 8px; gap: 8px; flex-wrap: wrap; }
+.lab-hint { min-height: 1.4em; color: var(--warn); font-weight: 600; margin: 6px 0; }
+.lab-dash { display: flex; gap: 12px; align-items: center; }
+.lab-big { font-variant-numeric: tabular-nums; }
+.lab-gear { font-size: 4rem; font-weight: 700; line-height: 1; min-width: 1.2em; text-align: center; }
+.lab-speed { font-size: 2rem; font-weight: 600; }
+.lab-unit { font-size: .9rem; color: var(--muted); }
+.lab-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.lab-badge { font-size: .75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.lab-badge.ok { color: var(--ok); border-color: var(--ok); } .lab-badge.warn { color: var(--warn); border-color: var(--warn); } .lab-badge.bad { color: var(--bad); border-color: var(--bad); }
+.gauge { width: 100%; max-width: 260px; height: auto; }
+.gauge-track { fill: none; stroke: var(--line); stroke-width: 10; } .gauge-red { fill: none; stroke: var(--bad); stroke-width: 10; } .gauge-stall { fill: none; stroke: var(--warn); stroke-width: 10; }
+.gauge-needle { stroke: var(--fg); stroke-width: 3; stroke-linecap: round; } .gauge-text { fill: var(--muted); font-size: 9px; text-anchor: middle; } .gauge-rpm { fill: var(--fg); font-size: 18px; font-weight: 700; text-anchor: middle; }
+.pedal { margin-bottom: 10px; }
+.pedal-head { display: flex; justify-content: space-between; font-size: .85rem; margin-bottom: 2px; }
+.pedal-track { position: relative; height: 30px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); }
+.pedal-fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); opacity: .85; }
+.pedal-fill.assist { background: var(--warn); }
+.pedal-bite { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(154,103,0,.35) 4px 8px); border-left: 1px dashed var(--warn); border-right: 1px dashed var(--warn); pointer-events: none; }
+.pedal-slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.pedal-scale { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted); }
+.lab-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: .9rem; }
+.lab-row input[type=range] { width: 55%; }
+.lab button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+.lab button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.lab table { border-collapse: collapse; width: 100%; font-size: .85rem; } .lab td { padding: 3px 4px; border-bottom: 1px solid var(--line); } .lab td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.lab-log { list-style: none; margin: 0; padding: 0; font-size: .85rem; font-family: ui-monospace, monospace; }
+.lab-log li { padding: 2px 0; } .lab-log .warn { color: var(--warn); } .lab-log .error { color: var(--bad); }
+.lab textarea, .lab select { width: 100%; font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.lab kbd { font-family: ui-monospace, monospace; font-size: .8rem; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }

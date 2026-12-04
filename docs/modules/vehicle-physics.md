@@ -1,6 +1,6 @@
 # Módulo: física del vehículo
 
-**Estado:** diseño. Parámetros = **valores de referencia de un compacto genérico**, a calibrar contra datos públicos de un modelo concreto. Nada aquí está validado en ejecución.
+**Estado:** diseño + prototipo longitudinal del tren motriz (S-06, `src/sim-core/vehicle/`). Parámetros = **valores de referencia de un compacto genérico**, a calibrar contra datos públicos de un modelo concreto. Resultados y límites del prototipo: `docs/research/SPIKE_RESULTS.md`.
 
 ## 1. Reparto de responsabilidades
 
@@ -57,3 +57,16 @@ Paso fijo base 120 Hz (provisional); submuestreo del subsistema motor-embrague-r
 
 ## 5. Preguntas abiertas
 Modelo de coche de referencia; transmisión por defecto de la ciudad (manual de 5/6 marchas); necesidad de ABS/ESP simulados; nivel de detalle del retroceso en rampas.
+
+## 6. Estado de implementación (S-06, 04/12/2026)
+| Elemento | Estado |
+|---|---|
+| Motor: curva de par, arrastre, ralentí PI, limitador, calado, arranque con seguro | Implementado y probado (modelo longitudinal) |
+| Embrague con punto de fricción; estados bloqueado/deslizando; acople inelástico | Implementado y probado; estable a 60–240 Hz |
+| Caja de 5 marchas + marcha atrás; relación final; rendimiento | Implementado |
+| Freno de servicio y de estacionamiento; rozamiento estático; pendiente; retroceso | Implementado y probado |
+| Neumáticos (κ, α, elipse de fricción), suspensión, dirección, transferencia de masas | **Pendiente** (T2-02/T2-03, depende de S-05) |
+| Sincronizadores y `GEAR_GRIND`; ABS | **Pendiente** |
+| Calibración contra un coche concreto | **Pendiente** (hay que elegir el modelo de referencia) |
+
+**Decisiones de modelado confirmadas por el prototipo:** (1) el embrague necesita máquina de estados explícita (bloqueado/deslizando) con acople inelástico; un modelo puramente viscoso con paso fijo sería rígido; (2) 4 subpasos internos sobre el paso base bastan para equivalencia entre 60 y 240 Hz; (3) la fricción estática a velocidad ~0 es imprescindible para que el coche se quede parado en pendiente.

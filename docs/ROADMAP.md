@@ -28,12 +28,12 @@
 ### Spikes (cada uno: pregunta → método → criterio de paso)
 | ID | Pregunta | Método | Aprobado si |
 |---|---|---|---|
-| S-01 | ¿Podemos usar y redistribuir LOD1/LOD2/CityGML de Zaragoza? ¿En qué formato? | Descargar, inspeccionar CRS/estructura; leer condiciones; consultar a la Oficina Técnica de Gobierno del Dato | Edificios de 1 km² en formato utilizable **y** redistribución con atribución confirmada |
+| S-01 | ¿Qué datasets municipales podemos usar y en qué formato? | Descargar LOD1/LOD2 (y CityGML si hay volcado); inspeccionar CRS y estructura; copiar el campo de licencia de cada ficha (sin contactar con terceros) | Edificios de 1 km² en formato utilizable con condiciones coherentes con `DATA_SOURCES.md` §1.1; si no, plan B con Catastro + LiDAR |
 | S-02 | ¿Qué aporta TN-RO "Vías" vs. IGN-RT vs. OSM para carriles? | Comparar en la zona candidata: geometría, nº de carriles, sentidos, `turn:lanes` | Existe una combinación que permite construir el grafo con curación razonable |
 | S-03 | ¿Cómo se comporta Pages? | Desplegar M0; probar Range, MIME `.wasm`, gzip de binarios, caché, subruta y dominio propio | Range 206 correcto en 3 navegadores; `.wasm` con MIME válido o plan alternativo |
 | S-04 | Three.js vs Babylon.js vs CesiumJS | Misma escena (edificios 1 km² + coche): fps, tiempo de carga, peso del bundle, esfuerzo del marco ENU | Decisión justificada con cifras |
 | S-05 | Rapier (raycast) vs modelo propio vs Jolt | Coche mínimo en Node/worker: estabilidad a 60/120/240 Hz, precisión a ±2 km, latencia worker | Sin divergencia; error de precisión aceptable; latencia ≤ 1 fotograma adicional |
-| S-06 | ¿Es estable y "jugable" el embrague propio? | Prototipo en Node con pruebas analíticas; luego con teclado | Calado/arranque/pendiente conformes a `vehicle-physics.md` §4 |
+| S-06 | ¿Es estable y "jugable" el embrague propio? | Prototipo en Node con pruebas analíticas; luego con teclado | Calado/arranque/pendiente conformes a `vehicle-physics.md` §4 **Estado: parcial (04/12/2026): prototipo estable y banco de pruebas `#/lab` construido; falta tu evaluación con teclado.** |
 | S-07 | ¿Streaming de sectores sin tirones? | Ruta sintética a 50/90 km/h con sectores del tamaño objetivo; decodificación en worker | Sin parada > 50 ms del hilo principal; memoria acotada |
 | S-08 | Presupuesto de tráfico | IDM+MOBIL 1-D sobre grafo sintético en worker | ≥ 200 agentes L1 ≤ 3 ms/tick a 20 Hz |
 | S-09 | Presupuesto de peatones | 150 agentes en grafo peatonal | ≤ 1 ms/tick a 10 Hz |
@@ -47,8 +47,8 @@
 |---|---|---|
 | T0-01 | Crear repo, subir este scaffold, `npm install` y generar `package-lock.json` | `npm run ci` verde en local |
 | T0-02 | Habilitar Pages (fuente: GitHub Actions) y desplegar M0 | URL pública con sondeo |
-| T0-03 | Ejecutar S-03 y registrar resultados | Tabla en `docs/research/` |
-| T0-04 | Escribir a la Oficina Técnica de Gobierno del Dato | Respuesta o seguimiento registrado |
+| T0-03 | Completar S-03 en la URL real de Pages (parcial en local: ver `SPIKE_RESULTS.md`) | Tabla en `docs/research/` |
+| T0-04 | Leer y registrar las condiciones/licencia de cada dataset municipal y de CNIG | Tabla de condiciones en `DATA_SOURCES.md` |
 | T0-05 | Ejecutar S-01 y S-02 | Informe de datos |
 | T0-06 | Ejecutar S-04, S-05, S-06 | ADR-0003/0005 aceptados o sustituidos |
 | T0-07 | Puntuar candidatos y elegir zona piloto | Zona confirmada por el propietario |

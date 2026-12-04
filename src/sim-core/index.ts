@@ -17,3 +17,8 @@ export interface InputFrame {
   readonly gear: number; // -1 = marcha atrás, 0 = punto muerto, 1..N
   readonly parkingBrake: boolean;
 }
+
+export * from './vehicle/params.ts';
+export * from './vehicle/powertrain.ts';
+export * from './clock.ts';
+export * from './input/driver.ts';

@@ -12,7 +12,7 @@ Cada afirmación lleva un nivel de evidencia:
 | 🟡 | Fuente secundaria o conocimiento general **no** recomprobado aquí. Verificar antes de depender de ello. |
 | 🔴 | Hipótesis. Solo una prueba de integración (spike, `docs/ROADMAP.md` Fase 0) puede confirmarla. |
 
-**Qué NO se ha hecho:** no se ha ejecutado ningún build en un navegador, ni medido rendimiento, ni descargado datos de Zaragoza. El entorno de trabajo no tenía acceso a red para `npm`. Lo único ejecutado: validación sintáctica del workflow YAML, la lógica de `resolveBase` y el verificador `scripts/check-dist-base.mjs` con tres casos sintéticos.
+**Estado de ejecución (04/12/2026):** el propietario informa —sin que yo pueda reproducirlo— de que `npm run ci` pasa en su equipo y de que el sondeo M0 funciona con `npm run dev` (ver `docs/research/SPIKE_RESULTS.md`). **Todavía no se ha desplegado en Pages, ni medido rendimiento, ni descargado datos de Zaragoza.** Ejecutado por mí en el entorno de trabajo (sin red): validación del workflow YAML, `resolveBase` y `check-dist-base.mjs` con tres casos sintéticos.
 
 ## 1. Veredicto
 
@@ -42,7 +42,7 @@ Cada afirmación lleva un nivel de evidencia:
 | Tiempo de despliegue | Expira a los 10 minutos |
 | Ancho de banda | Límite **blando** de 100 GB/mes |
 | Compilaciones | Límite blando de 10/hora; **no** aplica con workflow propio de Actions |
-| Uso comercial | No permitido como alojamiento de negocio/SaaS comercial |
+| Uso comercial | No permitido como alojamiento de negocio/SaaS comercial. **El proyecto es no comercial (decisión del propietario, 04/12/2026): no afecta** |
 | Archivo individual en `git push` | Bloqueo a 100 MB (aviso a 50 MB) 🟡 (documentación de GitHub sobre ficheros grandes) |
 
 ### 2.2 Consecuencias de diseño
@@ -51,7 +51,7 @@ Cada afirmación lleva un nivel de evidencia:
 2. **Sin cabeceras propias** 🟡. No se pueden fijar `COOP/COEP`, por lo que `SharedArrayBuffer` y la medición precisa de memoria no están garantizados. La arquitectura usa `postMessage` con `ArrayBuffer` transferibles (ADR-0004). Un service worker que inyecte cabeceras es una vía posible pero frágil; no se adopta.
 3. **Caché no configurable** 🟡. Se asume la caché HTTP por defecto de Pages; los sectores se cachean en Cache API/IndexedDB con nombres por hash de contenido (ADR-0006).
 4. **HTTP Range.** Pages sirve rangos y el ecosistema PMTiles lo usa en Pages 🟢. Hubo un fallo con Firefox y `Content-Encoding` en 2025 que el responsable de PMTiles daba por corregido en marzo de 2026 🟢 → se incluye en el spike S-03 en Chrome, Firefox y Safari.
-5. **Condiciones de uso.** Un simulador gratuito de formación no es "comercio electrónico", pero **si se monetiza** habría que reconsiderar el alojamiento. Documentado como riesgo en el PRD.
+5. **Condiciones de uso.** El proyecto es gratuito y no comercial (decisión del propietario, 04/12/2026), por lo que encaja en las condiciones de Pages. Si cambiara ese carácter habría que reconsiderar el alojamiento.
 6. **Despliegue.** Vite + GitHub Actions con `base` explícita. El workflow del repositorio fija las acciones por *commit SHA* tal como figuran en la guía oficial de Vite (checkout, setup-node, configure-pages, upload-pages-artifact, deploy-pages) 🟢.
 
 ### 2.3 Cómo servir datos 3D voluminosos
@@ -74,9 +74,9 @@ Detalle completo en `docs/DATA_SOURCES.md`. Conclusiones:
 - **"Gemelo Digital":** el catálogo de datos abiertos del Ayuntamiento (vía datos.gob.es) lista modelos 3D de edificios en LOD1 (a partir de Catastro INSPIRE), LOD2 (cubiertas reales a partir de Catastro y LiDAR PNOA 2023), LOD3 (7 edificios singulares) y una base de datos CityGML en PostGIS con 39 045 edificios y 203 076 volúmenes 🟢. **No localicé una distribución pública en 3D Tiles** 🟢 (ausencia en la búsqueda; no prueba que no exista). El visor "Zaragoza 3D" del Ayuntamiento es el visor fotorrealista de Google 🟢, **no utilizable** como base (§3.1).
 - **Red viaria INSPIRE TN-RO:** el Ayuntamiento publica "Vías" (3 318 vías del callejero) en GML, ATOM y WFS, creado el 15/06/2026 con actualización "no planificada" 🟢. La ficha habla de denominación oficial y código de vía; **si incluye geometría de tramos, carriles o sentidos hay que comprobarlo** (S-02). La Red de Transporte del IGN (INSPIRE, CC BY 4.0) aporta una red lineal 3D nacional 🟢.
 - **Carriles, marcas y señales:** ninguna fuente localizada los publica a nivel de carril. Se derivarán de OpenStreetMap, ortofoto PNOA y curación manual en la zona piloto 🔴.
-- **Semáforos:** el Ayuntamiento publica indicadores agregados (nº de intersecciones y semáforos) 🟢, no ubicaciones ni fases. Posiciones desde OSM; fases sintéticas documentadas como limitación; solicitar datos a la Oficina Técnica de Gobierno del Dato (contacto en la ficha del dataset) 🟢.
+- **Semáforos:** el Ayuntamiento publica indicadores agregados (nº de intersecciones y semáforos) 🟢, no ubicaciones ni fases. Posiciones desde OSM; fases sintéticas documentadas como limitación. Por decisión del propietario **no se contactará con el Ayuntamiento**: ubicaciones desde OSM y ortofoto, fases sintéticas.
 - **Terreno y LiDAR:** la 3.ª cobertura PNOA-LiDAR de Aragón (nivel NPC02) figura como publicada en el CNIG 🟢; licencia CC BY 4.0 según fuente secundaria 🟡 (confirmar en el CNIG).
-- **Licencias:** la licencia de los datasets municipales remite al aviso legal del Ayuntamiento, cuyas condiciones generales incluyen no desnaturalizar el sentido de la información 🟢. **La redistribución de geometrías derivadas en un sitio público requiere lectura completa de las condiciones por dataset** (S-01).
+- **Licencias (resuelto por lectura de las condiciones publicadas, 04/12/2026):** el aviso legal del Ayuntamiento permite reutilizar sus documentos **con fines comerciales y no comerciales** bajo cuatro condiciones: no desnaturalizar el sentido, citar la fuente, mencionar la fecha de última actualización y no sugerir que el Ayuntamiento participa o patrocina 🟢. Su ordenanza de Gobierno del Dato fija **CC BY 4.0** como licencia por defecto de sus conjuntos de datos, con excepciones justificadas 🟢. Redistribuir geometrías derivadas con atribución es, por tanto, compatible; falta solo copiar el campo de licencia de la ficha de cada dataset al descargarlo (S-01, sin contacto con terceros). Detalle en `docs/DATA_SOURCES.md` §1.1.
 
 ### 3.1 Por qué se descartan las teselas fotorrealistas de Google como base
 
@@ -125,7 +125,7 @@ Los criterios oficiales vigentes están publicados por la DGT (**documento de di
 
 | # | Riesgo | Prob. | Impacto | Mitigación |
 |---|---|---|---|---|
-| R1 | Licencia de datos impide redistribuir geometrías derivadas | Media | Alto | S-01 primero; contacto con la Oficina Técnica de Gobierno del Dato; plan B con datos de IGN/Catastro/OSM. |
+| R1 | Alguna ficha de dataset impone condiciones especiales que impidan redistribuir geometrías derivadas | Baja | Medio | Leer la ficha de cada dataset (S-01); plan B con Catastro INSPIRE + LiDAR PNOA (CC BY 4.0) para edificios, sin depender de los LOD municipales. |
 | R2 | No existen datos a nivel de carril; coste de curación manual | Alta | Alto | Zona piloto pequeña; herramienta de curación asistida; sobrescrituras YAML versionadas. |
 | R3 | OSM (ODbL) obliga a publicar la base derivada bajo ODbL | Media | Medio | Revisión jurídica; publicar el grafo vial derivado bajo ODbL con atribución, o evitar OSM como fuente. |
 | R4 | Ancho de banda de Pages agotado | Media | Medio | Presupuesto por sesión, caché por hash, CDN opcional. |
