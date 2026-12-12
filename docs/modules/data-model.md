@@ -73,3 +73,7 @@ Se solicita `navigator.storage.persist()` y se muestra `navigator.storage.estima
 
 ### B.6 Privacidad
 Todo permanece en el dispositivo. No hay envío de datos. Los informes pueden contener ubicaciones del simulador (no del usuario real).
+
+---
+## Estado de implementación del formato vial (Fase 3, 06/12/2026)
+El subconjunto de A.2 necesario para la Fase 3 está **implementado y validado** en `src/sim-core/road/types.ts` (esquema v1): nodos, aristas, carriles, **conexiones con control**, señales, marcas (línea de detención por carril), pasos de peatones y planes semafóricos. Conflictos, prioridades y semáforos se **derivan al cargar** (no se almacenan). Los **datos reales no existen todavía**; el único fichero es `data/test/test-town.road.json` (sintético). Ver ADR-0012 y `road-network.md`.

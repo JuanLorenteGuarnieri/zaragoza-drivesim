@@ -6,6 +6,8 @@ export type KeyAction =
   | { readonly type: 'brake' }
   | { readonly type: 'clutch' }
   | { readonly type: 'starter' }
+  | { readonly type: 'steerLeft' }
+  | { readonly type: 'steerRight' }
   | { readonly type: 'parkingBrake' }
   | { readonly type: 'gear'; readonly gear: number }
   | { readonly type: 'gearUp' }
@@ -15,6 +17,10 @@ const MAP: Readonly<Record<string, KeyAction>> = {
   ArrowUp: { type: 'throttle' },
   KeyW: { type: 'throttle' },
   ArrowDown: { type: 'brake' },
+  ArrowLeft: { type: 'steerLeft' },
+  KeyA: { type: 'steerLeft' },
+  ArrowRight: { type: 'steerRight' },
+  KeyD: { type: 'steerRight' },
   KeyS: { type: 'brake' },
   ShiftLeft: { type: 'clutch' },
   ShiftRight: { type: 'clutch' },
@@ -49,9 +55,11 @@ export interface AnalogOverrides {
   readonly throttle: number | null;
   readonly brake: number | null;
   readonly clutch: number | null;
+  /** −1..1, positivo = izquierda. Opcional para no romper a quien no lo use. */
+  readonly steer?: number | null;
 }
 
-export const NO_ANALOG: AnalogOverrides = { throttle: null, brake: null, clutch: null };
+export const NO_ANALOG: AnalogOverrides = { throttle: null, brake: null, clutch: null, steer: null };
 
 /** Controles mantenidos (pedales y arranque) a partir de las teclas pulsadas y los deslizadores. */
 export function controlsFromHeldKeys(held: ReadonlySet<string>, analog: AnalogOverrides): DriverControls {
@@ -67,13 +75,17 @@ export function controlsFromHeldKeys(held: ReadonlySet<string>, analog: AnalogOv
     brakeAnalog: analog.brake,
     clutchAnalog: analog.clutch,
     starter: has('starter'),
+    steerLeftKey: has('steerLeft'),
+    steerRightKey: has('steerRight'),
+    steerAnalog: analog.steer ?? null,
   };
 }
 
 /** Texto de ayuda para la interfaz. */
 export const KEY_HELP: ReadonlyArray<readonly [keys: string, what: string]> = [
   ['↑ / W', 'Acelerador'],
-  ['↓ / S', 'Freno'],
+  ['↓ / S', 'Freno (con ABS)'],
+  ['← → / A D', 'Dirección (menos giro a más velocidad)'],
   ['Shift izq. / C', 'Embrague (al soltar, sube al ritmo configurado)'],
   ['1–5, N, R', 'Marchas, punto muerto, marcha atrás'],
   ['E / Q', 'Subir / bajar marcha (secuencial)'],

@@ -10,10 +10,10 @@
 | `check-dist-base.mjs` (correcto, base errónea, recurso inexistente) | **Ejecutada**, comportamiento esperado |
 | `npm run ci` (instalación, `tsc`, `vitest`, `vite build`, `verify:dist`) | **Ejecutada por el propietario en su equipo (04/12/2026): pasa.** Informado por él; no reproducido por mí |
 | Sondeo M0 con `npm run dev` | **Ejecutado por el propietario**; resultados en `docs/research/SPIKE_RESULTS.md` (solo servidor local de Vite, **no** Pages) |
-| 42 pruebas de `sim-core` y `src/lab` (tren motriz, reloj, conductor, sesión, teclas, ruta) | **Ejecutadas por Claude con un mini-sustituto de vitest** y pasan; **pendiente confirmar con `npm run ci`** (Vitest real) |
+| 266 pruebas: 235 de `sim-core` (tren motriz 35, chasis 33, acoplamiento 34, colisión 17, terreno 7, host 20, conductor 13, red viaria 42, reglas 28, reloj 5, índice 1), 27 de `src/lab` y 4 de `src/bench` | **Ejecutadas por Claude el 06/12 con un mini-sustituto de vitest** y pasan; **pendiente confirmar con `npm run ci`** (Vitest real) tras los cambios de la Fase 2 |
 | `tsc` estricto sobre `src/sim-core` y sobre la app | **Ejecutado por Claude** con tipos simulados de vitest, react y vite: sin errores. No valida la API real de React |
-| Interfaz `#/lab` (`LabPage.tsx`) en un navegador | **No ejecutada.** Pendiente de que el propietario la pruebe (`docs/modules/driving-lab.md`) |
-| Comprobación por mutación (4 del tren motriz + 7 del conductor, sesión y reloj) | **Ejecutada por Claude**; ver `SPIKE_RESULTS.md` |
+| Interfaces `#/lab` y `#/bench`, y `scripts/s05/rapier-harness.mjs` | **No ejecutadas por Claude** (necesitan navegador/Rapier). **El propietario ejecutó `#/lab`, `#/bench` y el banco de Rapier (06/12/2026)**; resultados en `docs/research/S05_PHYSICS_EVALUATION.md`. El banco de Rapier se corrigió después (anti-windup) y **no se ha reejecutado** |
+| Comprobación por mutación (4 tren motriz + 7 conductor/sesión/reloj + 8 calibración/ralentí + 9 chasis + 3 protocolo, y el 06/12 **14 del chasis y el acoplamiento**: 12 detectadas, 1 equivalente, 1 casi equivalente; y en la Fase 2, **11 de la retención/ABS/pendiente/terreno** (10 detectadas, 1 eliminada por redundante), **12 de la colisión** **10 del host** y **20 del módulo vial** (Fase 3), todas detectadas tras añadir las pruebas que faltaban) | **Ejecutada por Claude**; ver `SPIKE_RESULTS.md` y `S14_DRIVETRAIN_COUPLING.md` §5 |
 | Despliegue real en Pages (S-03 completo), E2E, rendimiento, resto de spikes | **No ejecutados** |
 
 ## 2. Pirámide de pruebas

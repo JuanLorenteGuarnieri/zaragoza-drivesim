@@ -30,10 +30,10 @@
 |---|---|---|---|
 | S-01 | ¿Qué datasets municipales podemos usar y en qué formato? | Descargar LOD1/LOD2 (y CityGML si hay volcado); inspeccionar CRS y estructura; copiar el campo de licencia de cada ficha (sin contactar con terceros) | Edificios de 1 km² en formato utilizable con condiciones coherentes con `DATA_SOURCES.md` §1.1; si no, plan B con Catastro + LiDAR |
 | S-02 | ¿Qué aporta TN-RO "Vías" vs. IGN-RT vs. OSM para carriles? | Comparar en la zona candidata: geometría, nº de carriles, sentidos, `turn:lanes` | Existe una combinación que permite construir el grafo con curación razonable |
-| S-03 | ¿Cómo se comporta Pages? | Desplegar M0; probar Range, MIME `.wasm`, gzip de binarios, caché, subruta y dominio propio | Range 206 correcto en 3 navegadores; `.wasm` con MIME válido o plan alternativo |
+| S-03 | ¿Cómo se comporta Pages? | Desplegar M0; probar Range, MIME `.wasm`, gzip de binarios, caché, subruta y dominio propio | Range 206 correcto en 3 navegadores; `.wasm` con MIME válido o plan alternativo **Estado: aprobado en Chromium sobre Pages real (04/12/2026); falta el detalle de Firefox/Safari.** |
 | S-04 | Three.js vs Babylon.js vs CesiumJS | Misma escena (edificios 1 km² + coche): fps, tiempo de carga, peso del bundle, esfuerzo del marco ENU | Decisión justificada con cifras |
-| S-05 | Rapier (raycast) vs modelo propio vs Jolt | Coche mínimo en Node/worker: estabilidad a 60/120/240 Hz, precisión a ±2 km, latencia worker | Sin divergencia; error de precisión aceptable; latencia ≤ 1 fotograma adicional |
-| S-06 | ¿Es estable y "jugable" el embrague propio? | Prototipo en Node con pruebas analíticas; luego con teclado | Calado/arranque/pendiente conformes a `vehicle-physics.md` §4 **Estado: parcial (04/12/2026): prototipo estable y banco de pruebas `#/lab` construido; falta tu evaluación con teclado.** |
+| S-05 | Rapier (raycast) vs modelo propio vs Jolt | Coche mínimo en Node/worker: estabilidad a 60/120/240 Hz, precisión a ±2 km, latencia worker | Sin divergencia; error de precisión aceptable; latencia ≤ 1 fotograma adicional **Estado: concluido (06/12/2026) — ADR-0005 aceptado: dinámica propia.** Rapier estable pero con respuesta en curva dependiente del paso (8 %) y error de precisión de 32 bits (+17 % a 2 km a 0,1 m/s, congelado a 20 km); `#/bench`: latencia de worker p99 ≤ 11 ms hasta 200 agentes y 16,5 ms con 1 000. Pendiente menor: repetir `#/bench` en Chrome/Firefox independientes. Ver `docs/research/S05_PHYSICS_EVALUATION.md`. |
+| S-06 | ¿Es estable y "jugable" el embrague propio? | Prototipo en Node con pruebas analíticas; luego con teclado | Calado/arranque/pendiente conformes a `vehicle-physics.md` §4 **Estado: ajustado tras la 1.ª evaluación (coche de referencia, ralentí y suelta del embrague); falta la 2.ª evaluación con teclado.** |
 | S-07 | ¿Streaming de sectores sin tirones? | Ruta sintética a 50/90 km/h con sectores del tamaño objetivo; decodificación en worker | Sin parada > 50 ms del hilo principal; memoria acotada |
 | S-08 | Presupuesto de tráfico | IDM+MOBIL 1-D sobre grafo sintético en worker | ≥ 200 agentes L1 ≤ 3 ms/tick a 20 Hz |
 | S-09 | Presupuesto de peatones | 150 agentes en grafo peatonal | ≤ 1 ms/tick a 10 Hz |
@@ -41,6 +41,7 @@
 | S-11 | Evaluador sobre trazas | Motor de reglas con 5 reglas sobre trazas sintéticas | Salidas coinciden con *golden files* |
 | S-12 | Reglas DGT dic-2026 | Transcribir la tabla E/D/L a JSON con verificación visual | 100 % de filas con clasificación comprobada |
 | S-13 | Voz del examinador | `speechSynthesis` en español en 3 navegadores | Voz disponible o alternativa pregrabada acordada |
+| S-14 | ¿Se puede acoplar el tren motriz (S-06) con las ruedas del chasis propio (S-05) sin inestabilidad? | Prototipo en Node: motor + embrague + caja + eje delantero con ruedas de giro propio y neumático; salida suave, calado, arranque en pendiente, frenada | Mismos criterios de `vehicle-physics.md` §4 que S-06, sin divergencia a 60/120/240 Hz **Estado: prototipo ejecutado en Node (06/12/2026): estable y reproduce S-06 (0–100 km/h 17,2–17,3 s frente a 17,05 s; cuesta con freno de mano 0,000 m de retroceso), con tres excepciones documentadas: frenada máxima 0,68–0,70 g, umbral de calado sin ayuda, reptado con el motor calado en marcha.** Ver `docs/research/S14_DRIVETRAIN_COUPLING.md`. |
 
 ### Tareas de Fase 0
 | ID | Tarea | Aceptación |
@@ -83,7 +84,21 @@ Tareas: T1-01 pipeline S0–S2 · T1-02 edificios y suelo · T1-03 empaquetado y
 | **Pruebas** | Unitarias y analíticas en Node; determinismo; E2E de arranque. |
 | **Entregables** | **M1** desplegado; guía de controles; informe de calibración. |
 
-Tareas: T2-01 motor+embrague+caja (Node) · T2-02 neumáticos y suspensión · T2-03 integración Rapier · T2-04 worker host y snapshots · T2-05 cámara interior, espejos, HUD · T2-06 entradas y asistentes · T2-07 colisiones y bordillos · T2-08 pendiente y retroceso · T2-09 calibración.
+**Estado de la Fase 2 (06/12/2026): la parte de física y simulación está hecha y probada en Node; faltan el render 3D y la cámara (dependen de la Fase 1) y tus pruebas en el navegador.**
+
+| Tarea | Estado |
+|---|---|
+| T2-01 motor + embrague + caja | ✔ (S-06) |
+| T2-02 neumáticos y chasis propio | ✔ con ABS, pendiente longitudinal y transversal, rozamiento estático y cabeceo/balanceo **visuales**. **No hay suspensión vertical con curso de rueda** (decisión: transferencia de masas cuasi-estática) |
+| T2-03 acoplamiento tren motriz–ruedas | ✔ (S-14) con retención por transmisión; integrado en `#/lab` |
+| T2-04 `SimulationHost` y snapshots | ✔ en Node (ADR-0011); **worker real sin construir con Vite ni probar en navegador** |
+| T2-05 cámara interior, espejos, HUD | **Parcial**: HUD, vista cenital y G-meter en `#/lab`. Cámara interior y espejos esperan al render 3D (Fase 1) |
+| T2-06 entradas y asistentes | ✔ teclado, ratón analógico (pedales y dirección), ayuda de arranque, anticalado, ABS |
+| T2-07 colisiones y bordillos | ✔ (ADR-0010) con muros, edificios, bordillos y peatones; sin geometría real todavía |
+| T2-08 pendiente y retroceso | ✔ terreno con pendiente longitudinal y transversal, medida de retroceso |
+| T2-09 calibración | **Parcial** (`docs/research/CALIBRATION_REPORT.md`): faltan datos tuyos |
+
+**Criterios de aceptación de la Fase 2:** §4 en verde ✔ (frenada reformulada, ver `vehicle-physics.md` §4.1) · estabilidad 10 min ✔ · física a paso fijo independiente de los fps ✔ · **arrancar, cambiar de marcha, calar y volver a arrancar con teclado: pendiente de que lo pruebes en `#/lab`** (el modelo cambió desde tu última prueba) · **≥ 60 fps con render 3D: no medido** (no hay render 3D). Entregables: guía de controles ✔ (`docs/CONTROLS.md`), informe de calibración ✔ parcial, **M1 desplegado: no** (necesita la Fase 1).
 
 ## Fase 3 — Infraestructura vial y señalización
 | Campo | Contenido |
@@ -96,6 +111,19 @@ Tareas: T2-01 motor+embrague+caja (Node) · T2-02 neumáticos y suspensión · T
 | **Criterios de aceptación** | Grafo sin carriles huérfanos; 100 % de señales asignadas a carril; fases semafóricas sin conflictos simultáneos; RuleEngine pasa escenarios STOP/ceda/semáforo/glorieta. |
 | **Pruebas** | Validación de topología; escenarios en Node. |
 | **Entregables** | `data-v0.2.0`; HUD de límite y señal actual. |
+
+**Estado de la Fase 3 (06/12/2026): la lógica está hecha y probada en Node con una red SINTÉTICA; faltan los datos reales (pipeline S2/S5) y el render 3D.**
+
+| Elemento | Estado |
+|---|---|
+| Grafo de carriles con conexiones y conflictos (`road/network.ts`) | ✔ cruces, confluencias, prioridad por control, giro a la izquierda y regla de la derecha |
+| Señales verticales y marcas (datos) | ✔ formato y validación; se dibujan en la vista cenital 2D de `#/lab`. **Render 3D: Fase 1** |
+| Semáforos con fases (`road/signal.ts`) | ✔ tiempo fijo con ámbar y todo-rojo, grupos de vehículos y peatones. **Los planes reales de Zaragoza no se han localizado (G-12): se sintetizan** |
+| `RuleEngine` v1 (`road/rules.ts`) | ✔ límite en vigor, semáforo en rojo, STOP, ceda/prioridad, giro a la izquierda, sentido contrario (y en glorieta), peatón en el paso |
+| Pipeline S2/S5 (datos reales) y `data-v0.2.0` | **✘ no hecho**: solo hay `data/test/test-town.road.json` (sintético). Necesita la Fase 1 y las fuentes reales |
+| HUD de límite y señal actual | ✔ en `#/lab` (modo «Pueblo») |
+
+**Criterios de aceptación (sobre la red sintética):** sin carriles huérfanos ✔ · 100 % de señales asignadas a carril (16/16) ✔ · fases semafóricas sin conflictos simultáneos ✔ · `RuleEngine` pasa los escenarios STOP/ceda/semáforo/glorieta ✔. **No demuestran nada sobre Zaragoza:** la red es de juguete.
 
 ## Fase 4 — Tráfico autónomo y peatones → **M2**
 | Campo | Contenido |

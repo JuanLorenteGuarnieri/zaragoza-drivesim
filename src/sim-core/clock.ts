@@ -17,7 +17,8 @@ export class FixedStepClock {
 
   /** Registra un fotograma de `frameSeconds` y devuelve cuántos pasos fijos hay que ejecutar. */
   advance(frameSeconds: number): number {
-    const frame = Math.min(Math.max(frameSeconds, 0), 0.25); // pestaña en segundo plano, depuración, etc.
+    // NaN, negativos o infinitos no deben envenenar el acumulador; el tope cubre pestaña en segundo plano, depuración, etc.
+    const frame = Number.isFinite(frameSeconds) ? Math.min(Math.max(frameSeconds, 0), 0.25) : 0;
     this.accumulator += frame;
     let steps = 0;
     while (this.accumulator >= this.stepSeconds - 1e-12 && steps < this.maxStepsPerFrame) {

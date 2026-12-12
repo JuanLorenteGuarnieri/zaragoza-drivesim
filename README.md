@@ -18,12 +18,15 @@ npm run dev       # servidor local
 ## Estructura
 ```
 .github/workflows/deploy.yml   CI + despliegue a Pages (acciones fijadas por SHA)
-scripts/                       resolve-base.mjs (base de Vite), check-dist-base.mjs
+scripts/                       resolve-base.mjs (base de Vite), check-dist-base.mjs, s05/ (estudios y bancos de física)
 public/probe/                  recursos del sondeo (Range, WebAssembly)
 src/
   app/                         assetUrl, sondeo de capacidades
   sim-core/                    simulación SIN DOM (impuesto por tsconfig.sim-core.json)
-  lab/                         banco de pruebas de conducción (#/lab, S-06)
+  lab/                         banco de pruebas de conducción (#/lab: vehículo acoplado, circuito, vista cenital; S-06/Fase 2)
+  bench/                       banco de latencia main↔worker (#/bench, S-05)
+  sim-host/                    worker de la simulación y fábrica del host (ADR-0011; sin probar en navegador)
+  (sim-core/road/              red viaria, semáforos, validación y RuleEngine v1: Fase 3, ADR-0012)
   App.tsx, HomePage.tsx, main.tsx   enrutado por hash, portada con el sondeo M0
 tools/                         pipeline geográfico Python (Fase 1; solo desarrollo)
 data/                          fixtures y sobrescrituras; NUNCA datos originales
@@ -42,7 +45,8 @@ Estructura prevista al crecer (no creada todavía): `src/render`, `src/sim-core/
 | `docs/DEPLOYMENT.md` | Despliegue en GitHub Pages |
 | `docs/TEST_PLAN.md` · `docs/PERFORMANCE.md` | Pruebas y presupuestos |
 | `docs/decisions/` | ADRs |
-| `docs/modules/` | Física, banco de pruebas, tráfico/peatones, evaluador DGT, datos/persistencia, pipeline |
+| `docs/research/` | Informe de viabilidad, resultados de spikes, evaluación de la física (S-05) y acoplamiento del tren motriz (S-14) |
+| `docs/modules/` | Física, datos del vehículo, banco de pruebas, tráfico/peatones, evaluador DGT, datos/persistencia, pipeline |
 
 ## Licencias y atribución de datos
 El código y los datos tendrán licencias separadas (por decidir). Los datos geográficos conservan las licencias de sus fuentes y se atribuyen en la aplicación y en cada `manifest.json`. Ver `docs/DATA_SOURCES.md`.

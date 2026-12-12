@@ -71,3 +71,7 @@ Cada sector y capa publicada incluirá en `manifest.json`: ID de fuente (esta ta
 2. Plan B para edificios si alguna ficha restringe: Catastro INSPIRE + LiDAR PNOA (CC BY 4.0) generando LOD propios.
 3. Revisión de ODbL (G-07) antes de publicar un grafo vial derivado de OSM: o se publica bajo ODbL con atribución, o se evita OSM como fuente de ese grafo. (Lectura de la licencia por el propietario; no requiere consulta externa.)
 4. Confirmar en las fichas del CNIG las condiciones de G-08/G-09/G-10.
+
+## Nota de la Fase 3 (06/12/2026): catálogo de señales y planes semafóricos
+- **Catálogo de señales (verificado en fuentes web el 06/12/2026):** R-1 ceda el paso, R-2 stop, R-301 velocidad máxima, R-402 intersección de sentido giratorio obligatorio, S-13 situación de un paso para peatones. **Sin resolver:** S-30/S-31 (zona a 30 / fin) en el catálogo anterior frente a la reforma de 2025 (BOE-A-2025-12199), que parece reutilizar S-30 para «zona peatonal»; contrastar con el BOE.
+- **G-12 (planes semafóricos de Zaragoza):** sigue sin localizarse; la Fase 3 usa planes de tiempo fijo **sintéticos**.

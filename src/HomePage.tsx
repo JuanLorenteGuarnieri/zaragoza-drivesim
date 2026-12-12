@@ -17,6 +17,9 @@ export default function HomePage() {
       <p>
         <a href="#/lab">Banco de pruebas de conducción (S-06) →</a> para probar el embrague, el calado y el arranque en pendiente con el teclado.
       </p>
+      <p>
+        <a href="#/bench">Banco S-05 (simulación en worker) →</a> para medir latencia y coste de la física en este navegador.
+      </p>
       {!results && <p>Ejecutando sondeos…</p>}
       {results && (
         <table style={{ borderCollapse: 'collapse', width: '100%' }}>

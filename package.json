@@ -14,13 +14,16 @@
     "typecheck": "tsc -p tsconfig.sim-core.json --noEmit && tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run",
     "verify:dist": "node scripts/check-dist-base.mjs dist",
-    "ci": "npm run typecheck && npm test && npm run build && npm run verify:dist"
+    "ci": "npm run typecheck && npm test && npm run build && npm run verify:dist",
+    "roads:validate": "node --experimental-strip-types --no-warnings scripts/validate-roads.mjs",
+    "roads:emit": "node --experimental-strip-types --no-warnings scripts/validate-roads.mjs --emit"
   },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

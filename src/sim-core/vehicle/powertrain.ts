@@ -27,6 +27,8 @@ export interface PowertrainInput {
   /** -1 = marcha atrás, 0 = punto muerto, 1..N */ readonly gear: number;
   readonly starter: boolean;
   readonly gradeRad: number;
+  /** Ayuda de arranque de la centralita (por defecto activa). */
+  readonly takeOffAssist?: boolean;
 }
 
 export type PowertrainEventType = 'ENGINE_STALL' | 'ENGINE_START' | 'REV_LIMIT';
@@ -44,6 +46,10 @@ export interface PowertrainState {
   clutchLocked: boolean;
   /** Par transmitido por el embrague en el último subpaso (N·m) */ clutchTorque: number;
   idleIntegral: number;
+  /** Régimen del subpaso anterior (rad/s), para el término derivativo del ralentí. */
+  lastOmega: number;
+  /** 0..1: la ayuda de arranque está activa mientras el embrague desliza y se retira al acoplar. */
+  idleAssist: number;
   starterTime: number;
   gear: number;
   revLimiting: boolean;
@@ -85,6 +91,8 @@ export class Powertrain {
       clutchLocked: false,
       clutchTorque: 0,
       idleIntegral: 0,
+      lastOmega: params.engine.idleRpm * RAD_PER_RPM,
+      idleAssist: 0,
       starterTime: 0,
       gear: 0,
       revLimiting: false,
@@ -121,18 +129,20 @@ export class Powertrain {
     for (let k = 0; k < substeps; k++) this.substep(input, h);
   }
 
-  private emit(type: PowertrainEventType): void {
+  /** @internal usado también por `CoupledVehicle` (S-14). */
+  emit(type: PowertrainEventType): void {
     this.events.push({ type, t: this.state.time });
   }
 
-  private clutchCapacity(clutchPedal: number): number {
+  /** Par máximo transmisible (N·m) para una posición de pedal; @internal usado también por `CoupledVehicle` (S-14). */
+  clutchCapacity(clutchPedal: number): number {
     const { maxTorque, touchPoint, fullPoint } = this.params.clutch;
     const engagement = 1 - clamp(clutchPedal, 0, 1);
     return maxTorque * smoothstep((engagement - touchPoint) / (fullPoint - touchPoint));
   }
 
-  /** Par neto del motor (incluye ralentí, limitador, arranque y arrastre). Actualiza el estado del ralentí/arranque. */
-  private engineTorque(inp: PowertrainInput, h: number, gear: number): number {
+  /** Par neto del motor (incluye ralentí, limitador, arranque y arrastre). Actualiza el estado del ralentí/arranque. @internal usado también por `CoupledVehicle` (S-14). */
+  engineTorque(inp: PowertrainInput, h: number, gear: number): number {
     const e = this.params.engine;
     const s = this.state;
     const omega = Math.max(s.engineOmega, 0);
@@ -148,6 +158,8 @@ export class Powertrain {
           s.starterTime = 0;
           s.idleIntegral = 0;
           s.engineOmega = Math.max(s.engineOmega, 0.9 * e.idleRpm * RAD_PER_RPM);
+          s.lastOmega = s.engineOmega;
+          s.idleAssist = 0;
           this.emit('ENGINE_START');
         }
       } else {
@@ -156,10 +168,23 @@ export class Powertrain {
       return -drag + (canStart && omega < e.starterRpm * RAD_PER_RPM ? e.starterTorque : 0);
     }
 
-    const idleOmega = e.idleRpm * RAD_PER_RPM;
+    // Control de ralentí de la centralita:
+    //  · objetivo = ralentí + "ayuda de arranque" (sube al soltar el pedal con marcha puesta);
+    //  · aire base (alimentación directa) que equilibra el arrastre del motor en ese objetivo;
+    //  · PI para recortar el error y término derivativo que reacciona a una caída rápida de régimen.
+    const pedalReleased = 1 - clamp(inp.clutch, 0, 1);
+    const slipping = gear !== 0 && !s.clutchLocked;
+    s.idleAssist = slipping ? Math.min(1, s.idleAssist + 20 * h) : Math.max(0, s.idleAssist - 0.8 * h);
+    const assistOn = inp.takeOffAssist !== false;
+    const idleOmega = (e.idleRpm + (gear !== 0 && assistOn ? e.idleBoostRpm * pedalReleased * s.idleAssist : 0)) * RAD_PER_RPM;
     const err = idleOmega - omega;
-    s.idleIntegral = clamp(s.idleIntegral + err * h, 0, e.idleMaxThrottle / e.idleKi);
-    const idleCmd = clamp(e.idleKp * err + e.idleKi * s.idleIntegral, 0, e.idleMaxThrottle);
+    const targetRpm = idleOmega * RPM_PER_RAD;
+    const dragAtTarget = e.dragC0 * Math.tanh(idleOmega / 5) + e.dragC1 * idleOmega;
+    const baseThrottle = dragAtTarget / (interpolateCurve(e.torqueCurve, targetRpm) + dragAtTarget);
+    s.idleIntegral = clamp(s.idleIntegral + err * h, -0.15 / e.idleKi, e.idleMaxThrottle / e.idleKi);
+    const fallRate = Math.max(0, (s.lastOmega - omega) / h); // rad/s², solo cuando el régimen cae
+    s.lastOmega = omega;
+    const idleCmd = clamp(baseThrottle + e.idleKp * err + e.idleKi * s.idleIntegral + e.idleKd * fallRate, 0, e.idleMaxThrottle);
     const thr = Math.max(clamp(inp.throttle, 0, 1), idleCmd);
 
     const limiter = e.limiterRpm * RAD_PER_RPM;

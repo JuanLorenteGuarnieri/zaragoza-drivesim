@@ -31,7 +31,7 @@
 | 1 | **UI** (React) | Menús, HUD, historial, configuración, informes | Principal | Persistencia, `SimulationHost` |
 | 2 | **Render** | Escena 3D, cámara, espejos, instanciado de agentes | Principal | `WorldSnapshot` |
 | 3 | **Geoespacial / SectorStreamer** | Índice de sectores, carga/evicción, decodificación | Principal + worker | Gestión de recursos |
-| 4 | **Física del vehículo** | Rapier (cuerpo rígido, colisión) + transmisión/neumáticos propios | Worker | Infraestructura vial (colisión) |
+| 4 | **Física del vehículo** | Dinámica propia en f64 (chasis, neumáticos, tren motriz); colisión propia (Rapier solo opcional, ADR-0005) | Worker | Infraestructura vial (colisión) |
 | 5 | **Infraestructura vial** | Grafo de carriles, intersecciones, señales, marcas, semáforos | Worker | Sectores |
 | 6 | **Tráfico** | IDM, MOBIL, rutas, prioridades | Worker | 5 |
 | 7 | **Peatones** | Rutas, cruces, reacción | Worker | 5 |
@@ -48,7 +48,7 @@ Los subsistemas 4–10 forman **`sim-core`**: TypeScript puro, **sin DOM, sin Re
 ### 2.1 Contratos principales (borrador TypeScript)
 
 ```ts
-// Ejecuta sim-core; dos implementaciones: InlineHost (tests/depuración) y WorkerHost (producción).
+// Ejecuta sim-core; dos implementaciones intercambiables (ADR-0011, implementado en `src/sim-core/host/`): InlineHost (latencia 0; el coche del jugador mientras el mundo sea barato) y WorkerHost (contrapresión, una instantánea doble por fotograma).
 interface SimulationHost {
   init(config: SimConfig, sectors: SectorProvider): Promise<void>;
   start(): void; pause(): void; dispose(): void;
@@ -83,12 +83,12 @@ Regla de oro: **ningún subsistema importa a otro por encima de él en la tabla*
 - **Render desacoplado:** interpola entre las dos últimas instantáneas.
 - **Sin `SharedArrayBuffer`** (GitHub Pages no permite `COOP/COEP`): `postMessage` con `ArrayBuffer` transferibles y doble búfer (ADR-0004).
 - **Determinismo:** semilla única de simulación y entradas grabables → permite repeticiones y pruebas de regresión del evaluador.
-- **Latencia de entrada:** el worker aplica entradas con marca de tiempo; el coste añadido (≈1 fotograma) se mide en S-05.
+- **Latencia de entrada:** el worker aplica entradas con marca de tiempo; el coste añadido se midió en S-05 (`#/bench`, 06/12/2026): p99 ≤ 11 ms hasta 200 agentes y 16,5 ms con 1 000 (≤ 1 fotograma). Ver nota en ADR-0004.
 
 ## 4. Marcos de coordenadas y precisión
 
 - **Mundo:** ETRS89/UTM30N (EPSG:25830), solo en el pipeline y en los índices.
-- **Runtime:** marco local **ENU con origen flotante**. Rapier trabaja en 32 bits 🟡, así que se mantiene todo dentro de ±2 km del origen y se **re-basa** (se desplaza el mundo) al superar un umbral (*provisional*, S-05).
+- **Runtime:** marco local **ENU con origen flotante**. La física propia va en f64; el render (GPU, f32) y cualquier motor de 32 bits exigen **origen flotante con re-basado a ≤ 500 m** (ADR-0009, evidencia en `docs/research/S05_PHYSICS_EVALUATION.md` §4.2).
 - Cada sector lleva su origen y transformación; el *streamer* compone sectores vecinos en el marco activo.
 
 ## 5. Datos estáticos y sectores
@@ -123,5 +123,5 @@ Sin secretos ni claves en el frontend. Sin analítica ni telemetría por defecto
 
 1. Estabilidad del embrague con paso fijo de 120 Hz (S-06).
 2. Coste de la comunicación worker↔render con muchos agentes (S-08).
-3. Precisión de 32 bits y re-basado de origen (S-05).
+3. ~~Acoplamiento del tren motriz con las ruedas del chasis~~ **prototipado en S-14 (06/12/2026)**: estable; quedan el reptado con el motor calado en marcha, la calibración de frenada y ayuda de arranque, y el re-basado de origen (ADR-0009).
 4. Tamaño real de los sectores frente al presupuesto de Pages (S-07).
