@@ -46,6 +46,12 @@ const lambert = (color: number): THREE.MeshLambertMaterial => new THREE.MeshLamb
 const STOP = polygonSign(8, Math.PI / 8, '#c4161c', '#fff', 'STOP');
 const GIVE = polygonSign(3, Math.PI / 2, '#fff', '#c4161c', '');
 const POLE = lambert(0x666b70), DARK = lambert(0x1c1e21), BLUE = lambert(0x2266cc), PAINT = new THREE.MeshBasicMaterial({ color: 0xe8e8e8 });
+const SIGNAL_BODY = lambert(0x2a2e33);
+/** Semaforos: cabezal principal con visera + repetidor ("minisemaforo") a media altura del conductor parado. */
+const SIGNAL_HEAD_H = 1.10; // altura del cabezal principal (m)
+const SIGNAL_HEAD_W = 0.26; // medio ancho del cabezal (m)
+const SIGNAL_HEAD_D = 0.22; // profundidad del cabezal (m)
+const SIGNAL_VISOR = 0.20;  // sobresaliente de la visera delantera, hacia el conductor que llega (m)
 /** lamps[eje][rojo, ámbar, verde]: compartidas, se recolorean cada fotograma. */
 export const lamps = [0, 1].map(() => [0, 1, 2].map(() => new THREE.MeshBasicMaterial({ color: 0x222222 })));
 
@@ -151,9 +157,29 @@ export function build(s: Sector, key: string, h: Height): THREE.Group {
       if (p.type === 'stop') put('stop', () => new THREE.PlaneGeometry(0.9, 0.9), STOP, sx - Math.cos(d) * 0.08, sy - Math.sin(d) * 0.08, 2.4, face);
       else if (p.type === 'give_way') put('give', () => new THREE.PlaneGeometry(1, 1), GIVE, sx - Math.cos(d) * 0.08, sy - Math.sin(d) * 0.08, 2.4, face);
       else if (p.type === 'traffic_signals') {
-        put('head', () => new THREE.BoxGeometry(0.4, 1.05, 0.3), DARK, sx, sy, 3.5, face);
         const axis = Math.abs(Math.sin(d)) > 0.7 ? 1 : 0;
-        for (let k = 0; k < 3; k++) put(`lamp${axis}${k}`, () => new THREE.CircleGeometry(0.13, 12), lamps[axis]![k]!, sx - Math.cos(d) * 0.17, sy - Math.sin(d) * 0.17, 3.83 - k * 0.33, face);
+        const baseZ = 3.2; // tope del palo / cabezal principal
+        const midZ = baseZ / 2; // mitad de altura del palo: minisemaforo
+        // un semaforo en cada lado de la acera
+        for (const side of [-1, 1]) {
+          const sx = x + Math.sin(d) * side * (w / 2 + 0.6);
+          const sy = y - Math.cos(d) * side * (w / 2 + 0.6);
+          // palo vertical unico, desde el suelo hasta el cabezal principal
+          put('pole', () => new THREE.CylinderGeometry(0.06, 0.06, baseZ, 8), POLE, sx, sy, baseZ / 2, 0);
+          // cabezal principal arriba, con visera y 3 luces (rojo/ambar/verde)
+          put('head', () => new THREE.BoxGeometry(SIGNAL_HEAD_W * 2, SIGNAL_HEAD_H, SIGNAL_HEAD_D), SIGNAL_BODY, sx, sy, baseZ, face);
+          put('visor', () => new THREE.BoxGeometry(SIGNAL_HEAD_W * 2 + 0.06, 0.16, SIGNAL_VISOR), SIGNAL_BODY, sx - Math.cos(d) * (SIGNAL_HEAD_D / 2 + SIGNAL_VISOR / 2), sy - Math.sin(d) * (SIGNAL_HEAD_D / 2 + SIGNAL_VISOR / 2), baseZ + SIGNAL_HEAD_H / 2 - 0.08, face);
+          const hoff = SIGNAL_HEAD_D / 2 + 0.08;
+          const hx = sx + Math.cos(d) * hoff, hy = sy + Math.sin(d) * hoff;
+          for (let k = 0; k < 3; k++) put(`lamp${axis}${k}`, () => new THREE.CircleGeometry(0.13, 12), lamps[axis]![k]!, hx, hy, baseZ + SIGNAL_HEAD_H / 2 - 0.20 - k * 0.30, face);
+          // minisemaforo a mitad de altura del mismo palo, un poquito hacia delante para no
+          // clipear con el cilindro del palo; duplica el color del grupo y se ve aunque un
+          // vehiculo delante oculte el cabezal principal
+          const moff = 0.09; // m hacia delante, fuera del radio del palo (0.06)
+          const mx = sx + Math.sin(face) * moff, my = sy - Math.cos(face) * moff;
+          put('mhead', () => new THREE.BoxGeometry(0.30, 0.44, 0.08), DARK, mx, my, midZ, face);
+          for (let k = 0; k < 3; k++) put(`mlamp${axis}${k}`, () => new THREE.CircleGeometry(0.07, 10), lamps[axis]![k]!, mx - Math.cos(d) * 0.04, my - Math.sin(d) * 0.04, midZ + 0.16 - k * 0.14, face);
+        }
       } else put('plate', () => new THREE.BoxGeometry(0.7, 0.7, 0.06), BLUE, sx, sy, 2.4, face);
     }
   }
