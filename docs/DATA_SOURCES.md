@@ -81,3 +81,6 @@ Cada sector y capa publicada incluirá en `manifest.json`: ID de fuente (esta ta
 - **Uso:** solo las listas de faltas por gravedad (82 claves, 322 faltas), resumidas en `data/rules/dgt/guia-fallos-extraccion.txt`. El texto divulgativo no se usa.
 - **Licencia/condiciones:** no se han revisado; se guardan descripciones resumidas, no el texto de la página.
 - **Riesgos:** la guía puede divergir del PDF oficial vigente (versión de 2019 frente a la de dic-2026). S-12 sigue abierto.
+
+## Mapa urbano (OSM)
+`scripts/geo/build-city.mjs` genera `public/city/` (sectores de 1 km, ODbL, atribución obligatoria en la interfaz). Se ejecuta con el workflow manual `city-data.yml`; después hay que lanzar el despliegue a mano. Alturas sin dato: 9 m (`estimated`). Sin relieve ni fases semafóricas.

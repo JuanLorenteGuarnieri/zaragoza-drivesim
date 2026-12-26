@@ -264,13 +264,15 @@ export class LabSession {
   private ruleCounts = { speedExcess: 0, redLight: 0, stopNotStopped: 0, yieldFailed: 0, wrongWay: 0, pedestrian: 0 };
   private lastSettings: LabSettings = { clutchReleaseSeconds: 1, clutchBiteSeconds: 2.5, takeOffAssist: true, requireClutchToShift: true, antiStall: false, gradePercent: 0 };
   private lastControls: DriverControls | null = null;
+  private readonly startPosition: { readonly x: number; readonly y: number; readonly psi: number } | undefined;
 
-  constructor(options: { now?: () => number; engineRunning?: boolean; config?: LabConfig; params?: PowertrainParams } = {}) {
+  constructor(options: { now?: () => number; engineRunning?: boolean; config?: LabConfig; params?: PowertrainParams; startPosition?: { readonly x: number; readonly y: number; readonly psi: number } } = {}) {
     this.config = options.config ?? DEFAULT_LAB_CONFIG;
     this.params = options.params ?? IBIZA_1_0_MPI;
     this.driver = new DriverModel({ from: 1 - this.params.clutch.fullPoint, to: 1 - this.params.clutch.touchPoint });
     this.now = options.now ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
     this.clock = new FixedStepClock(1 / this.config.physicsHz);
+    this.startPosition = options.startPosition;
     this.vehicle = this.createVehicle(options.engineRunning ?? true);
     this.addLog('info', options.engineRunning === false ? 'Sesión nueva: motor parado.' : 'Sesión nueva: motor al ralentí en punto muerto.');
   }
@@ -292,7 +294,7 @@ export class LabSession {
   private attachScenario(v: CoupledVehicle): void {
     v.terrain = this.circuitOn ? LAB_TERRAIN : null;
     v.world = this.circuitOn ? buildLabWorld() : null;
-    const start = this.townOn ? roadAssets(this.gridOn).view.start : LAB_START;
+    const start = this.startPosition ?? (this.townOn ? roadAssets(this.gridOn).view.start : LAB_START);
     v.chassis.x = start.x;
     v.chassis.y = start.y;
     v.chassis.psi = start.psi;

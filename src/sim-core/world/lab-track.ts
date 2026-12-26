@@ -13,7 +13,13 @@ export interface TrackPolygon {
   readonly points: ReadonlyArray<readonly [number, number]>;
 }
 
+/** Punto de arranque por defecto del laboratorio: origen del circuito de pruebas (metros, m). */
 export const LAB_START = { x: 0, y: 0, psi: 0 } as const;
+
+/** Coordenadas del punto de arranque en Zaragoza (lat 41.632129134305494, lon −0.8863191434365585),
+ *  convertidas al marco ENU del simulador (decímetros, origen = centro del bbox de Zaragoza).
+ *  x ≈ +33079 dm (+3308 m al este del centro), y ≈ −34517 dm (−3452 m al sur). */
+export const ZGZ_START = { x: 33079, y: -34517, psi: 0 } as const;
 
 const rect = (x0: number, y0: number, x1: number, y1: number): ReadonlyArray<readonly [number, number]> => [
   [x0, y0],

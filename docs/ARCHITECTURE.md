@@ -125,3 +125,6 @@ Sin secretos ni claves en el frontend. Sin analítica ni telemetría por defecto
 2. Coste de la comunicación worker↔render con muchos agentes (S-08).
 3. ~~Acoplamiento del tren motriz con las ruedas del chasis~~ **prototipado en S-14 (06/12/2026)**: estable; quedan el reptado con el motor calado en marcha, la calibración de frenada y ayuda de arranque, y el re-basado de origen (ADR-0009).
 4. Tamaño real de los sectores frente al presupuesto de Pages (S-07).
+
+## Visor urbano (`#/city`)
+`src/city/` carga los sectores en un radio de 2 km con three.js (cámara libre, sin física). CesiumJS no se usa aquí: los datos ya están en metros locales.

@@ -15,6 +15,9 @@ export default function HomePage() {
       <h1>Zaragoza DriveSim</h1>
       <p>Hito M0 · verificación de despliegue y capacidades del navegador. Simulador no implementado aún.</p>
       <p>
+        <a href="#/city">Mapa 3D de Zaragoza →</a> exploración libre con datos de OpenStreetMap
+      </p>
+      <p>
         <a href="#/exam">Simulacro de examen →</a> examinador virtual, recorrido de ≥ 25 min e informe (formativo, no oficial)
         <br />
         <a href="#/practice">Prácticas guiadas →</a> lecciones con criterios medibles
