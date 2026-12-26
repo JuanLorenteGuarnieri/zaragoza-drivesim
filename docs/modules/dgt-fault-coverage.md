@@ -2,7 +2,7 @@
 
 > Generado por `npm run rules:coverage` a partir de `src/sim-core/evaluator/dgt-2026-12.ts`. No editar a mano. ADR-0016.
 
-Origen del catálogo: Dirección General de Tráfico (transcripción de terceros: misfaltasdeconducir.com/guia-fallos); guía basada en el documento de septiembre de 2019; la versión oficial de diciembre de 2026 no está verificada. **Las gravedades no están verificadas contra el PDF oficial (S-12).**
+Origen del catálogo: Dirección General de Tráfico; PDF oficial, diciembre de 2026 (transcripción del catálogo todavía parcial). **Las gravedades no están verificadas contra el PDF oficial (S-12).**
 
 | Estado | Faltas |
 |---|---|
@@ -591,7 +591,7 @@ Sobre las 296 faltas que aplican al permiso B: **120 detectadas (41 %)**, 8 depe
 | 13.1.5-L1 | L | No utilizar la relación de marcha adecuada en función de la velocidad del vehículo o de las circunstancias del tráfico y de la vía | ✔ detectada | no se penaliza si rectifica con prontitud |
 | 13.1.5-L2 | L | Poner punto muerto antes de detenerse, no aprovechando la retención del motor | ✔ detectada |  |
 | 13.1.5-L3 | L | No utilizar la relación de marcha adecuada en descensos prolongados para que el motor actúe como freno (casos leves) | ✘ sin soportar | sin descensos prolongados |
-| 13.1.5-L4 | L | Calados del motor por no seleccionar la relación de marcha adecuada | ✔ detectada | una falta L por cada calado |
+| 13.1.5-L4 | L | Calados del motor por no seleccionar la relación de marcha adecuada | ✔ detectada · oficial | una falta L por cada calado |
 
 ## 13.1.6
 
@@ -622,7 +622,7 @@ Sobre las 296 faltas que aplican al permiso B: **120 detectadas (41 %)**, 8 depe
 | Id | Grav. | Falta | Estado | Observación |
 |---|---|---|---|---|
 | 13.2.1-L1 | L | Utilizar el embrague antes que el freno o simultáneamente sin necesidad | ✔ detectada | según velocidad y/o espacio recorrido |
-| 13.2.1-L2 | L | Calado del motor | ✔ detectada | una falta L por cada calado |
+| 13.2.1-L2 | L | Calado del motor | ✔ detectada · oficial | una falta L por cada calado |
 
 ## 13.2.2
 
@@ -630,7 +630,7 @@ Sobre las 296 faltas que aplican al permiso B: **120 detectadas (41 %)**, 8 depe
 |---|---|---|---|---|
 | 13.2.2-E1 | E | Dejar caer el vehículo más de 50 cm en sentido contrario al pretendido | ✔ detectada |  |
 | 13.2.2-D1 | D | Arranque brusco o a saltos | — no aplica al B | no es del permiso B turismo (motocicleta, camión, autobús o conjuntos) · (D) o (L) según brusquedad solo en D1/D |
-| 13.2.2-L1 | L | Calado del motor | ✔ detectada | una falta L por cada calado |
+| 13.2.2-L1 | L | Calado del motor | ✔ detectada · oficial | una falta L por cada calado |
 | 13.2.2-L2 | L | Aceleraciones en vacío | ✔ detectada | según revoluciones del motor |
 | 13.2.2-L3 | L | Arranque brusco o a saltos | ✔ detectada | siempre L en los demás permisos |
 

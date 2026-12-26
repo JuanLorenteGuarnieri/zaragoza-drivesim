@@ -9,16 +9,15 @@ import type { Coverage, DgtRule, RuleStatus, RuleTable } from './types.ts';
 /**
  * Criterios de calificación de la DGT (ADR-0008, ADR-0015, ADR-0016): 82 claves y 322 faltas con su gravedad.
  *
- * ORIGEN. La gravedad y el texto de cada falta proceden de la guía https://misfaltasdeconducir.com/guia-fallos, que dice basarse en el documento de la
- * DGT «Criterios de Calificación en Vías Abiertas», de SEPTIEMBRE DE 2019. NO se ha contrastado con el PDF oficial (S-12 sigue abierto en lo
- * que respecta a la verificación y a la versión de diciembre de 2026). Solo las filas `confirmed` coinciden además con las clasificaciones del
- * documento oficial citado en `docs/modules/dgt-evaluator.md` §3 (🟢). El resto son `guide`. El informe lo indica.
+ * ORIGEN. La guía de terceros sigue siendo el origen provisional de la mayor parte del catálogo. Se ha incorporado y cotejado visualmente el PDF
+ * oficial de diciembre de 2026 incluido en `docs/CRITERIOS_DE_CALIFICACION_DICIEMBRE_2026.pdf`. Solo las filas `confirmed` están verificadas
+ * directamente contra ese PDF; el resto mantienen `guide`. La transcripción completa sigue pendiente.
  *
  * Esta tabla es la FUENTE; `data/rules/dgt/criterios-2026-12.json` se emite de ella (`npm run rules:emit`) y una prueba comprueba que coinciden.
  */
 
 /** Las únicas filas que coinciden con el documento oficial del proyecto (§3). */
-const OFFICIAL = new Set<string>([F.SPEED_L, F.SPEED_D, F.SPEED_E, F.RED, F.STOP_LINE, F.PED_E, F.PED_D, F.ROUNDABOUT_WRONG, F.CRASH, F.CURB_FRONT, F.CURB_REAR, F.EVASIVE, F.LOSS]);
+const OFFICIAL = new Set<string>([F.SPEED_L, F.SPEED_D, F.SPEED_E, F.RED, F.STOP_LINE, F.PED_E, F.PED_D, F.ROUNDABOUT_WRONG, F.CRASH, F.CURB_FRONT, F.CURB_REAR, F.EVASIVE, F.LOSS, F.STALL_GEAR, F.STALL_BRAKE, F.STALL_START]);
 
 /** Familia de repetición (`group`) y ventana de fusión en segundos (`merge`) de las faltas que producen detectores. Las no listadas: familia propia, 5 s. */
 const B: Record<string, readonly [string, number]> = {
@@ -162,11 +161,11 @@ export const DGT_2026_12: RuleTable = {
   rulesVersion: 'dgt-2026-12',
   source: {
     title: 'Criterios de calificación del examen práctico de circulación en vías abiertas (permiso B)',
-    publisher: 'Dirección General de Tráfico (transcripción de terceros: misfaltasdeconducir.com/guia-fallos)',
-    documentVersion: 'guía basada en el documento de septiembre de 2019; la versión oficial de diciembre de 2026 no está verificada',
+    publisher: 'Dirección General de Tráfico',
+    documentVersion: 'PDF oficial, diciembre de 2026 (transcripción del catálogo todavía parcial)',
     url: 'https://www.dgt.es/nuestros-servicios/permisos-de-conducir/obtener-un-nuevo-permiso-de-conducir/examen-practico/',
-    retrievedAt: null,
-    sha256: null,
+    retrievedAt: '2026-12-26',
+    sha256: 'd989b9824459c1975999edca5017a9948841c8c02d2ddc8bc04a7fc54ec60dba',
     transcription: 'partial',
   },
   baremo: { eliminatory: 1, deficient: 2, deficientWithLight: { deficient: 1, light: 5 }, light: 10 },

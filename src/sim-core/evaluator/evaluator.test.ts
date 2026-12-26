@@ -115,7 +115,7 @@ describe('Evaluador · tren motriz y colisiones', () => {
       return e;
     };
     expect(stalls(3).counts()).toEqual({ E: 0, D: 0, L: 3 });
-    expect(stalls(3).incidents.every((i) => i.examKey === '13.2.2' && i.status === 'guide')).toBe(true);
+    expect(stalls(3).incidents.every((i) => i.examKey === '13.2.2' && i.status === 'confirmed')).toBe(true);
     expect(stalls(9).finish().verdict).toBe('APTO');
     expect(stalls(10).finish().verdict).toBe('NO APTO');
     expect(stalls(10).finish().baremoTrigger).toBe('10 faltas leves');

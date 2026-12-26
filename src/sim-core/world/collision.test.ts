@@ -215,6 +215,28 @@ describe('colisión · peatones', () => {
   });
 });
 
+
+  it('un coche del tráfico usa una caja orientada (no un círculo) y el impacto usa la velocidad relativa', () => {
+    const w = new CollisionWorld();
+    w.setVehicleBox(9, 2.8, 0, 2.1, 0.9, Math.PI, -5, 0);
+    const v = new PlanarVehicle(C);
+    v.u = 10;
+    const events: ContactEvent[] = [];
+    expect(w.resolve(v, IBIZA_FOOTPRINT, 1, events)).toBeGreaterThan(0);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('COLLISION');
+    expect(events[0]?.kind).toBe('vehicle');
+    expect(events[0]?.speed).toBeCloseTo(15, 5);
+  });
+
+  it('una caja orientada no colisiona si sus cajas envolventes se solapan pero los OBB se separan', () => {
+    const w = new CollisionWorld();
+    w.setVehicleBox(10, 4.2, 2.2, 2.1, 0.9, Math.PI / 4);
+    const v = new PlanarVehicle(C);
+    v.x = 0; v.y = 0; v.psi = 0;
+    expect(w.resolve(v, IBIZA_FOOTPRINT, 1, [])).toBe(0);
+  });
+
 describe('colisión · invariantes y rejilla', () => {
   it('nunca añade energía cinética: 400 colisiones aleatorias', () => {
     let seed = 4242;

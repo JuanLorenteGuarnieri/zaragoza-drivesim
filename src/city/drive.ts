@@ -6,14 +6,16 @@ import { IBIZA_CHASSIS } from '../sim-core/vehicle/chassis.ts';
 import { IBIZA_1_0_MPI } from '../sim-core/vehicle/params.ts';
 import { CoupledVehicle } from '../sim-core/vehicle/coupled.ts';
 import { CollisionWorld } from '../sim-core/world/collision.ts';
+import { footprints } from './footprints.ts';
 import { speedLimit } from './limits.ts';
 import { Traffic } from './traffic.ts';
 import type { P } from './geo.ts';
 
 export interface CityData {
-  buildings: { pts: P[] }[];
-  points?: { p: P; type: string; dir?: string }[];
-  roads: { pts: P[]; type: string; name?: string; oneway?: string; lanes?: number; roundabout?: boolean; maxspeed?: string; tunnel?: string }[];
+  buildings: { id?: string | number; pts: P[]; h?: number; holes?: P[][] }[];
+  areas?: { pts: P[]; kind: string; width?: number; surface?: string; name?: string; access?: string; closed?: boolean }[];
+  points?: { p: P; type: string; dir?: string; sign?: string; signal?: string; crossing?: string; crossingSignals?: string; crossingMarkings?: string; tactilePaving?: string; species?: string; leafType?: string; height?: number; crownDiameter?: number; protected?: boolean; source?: string; sourceDataset?: string; sourceId?: string; updatedAt?: string; stopName?: string; stopCode?: string; direction?: string; municipalData?: { species?: string; height?: number; crownDiameter?: number; protected?: boolean; source?: string; sourceDataset?: string; sourceId?: string; updatedAt?: string } }[];
+  roads: { pts: P[]; type: string; name?: string; ref?: string; oneway?: string; lanes?: number; lanesForward?: number; lanesBackward?: number; roundabout?: boolean; maxspeed?: string; width?: number; surface?: string; smoothness?: string; turnLanes?: string; turnLanesForward?: string; turnLanesBackward?: string; sidewalk?: string; cycleway?: string; busway?: string; parkingLaneLeft?: string; parkingLaneRight?: string; access?: string; tunnel?: string; bridge?: string; layer?: number }[];
 }
 type Road = CityData['roads'][number];
 const NO_CARS = new Set(['footway', 'path', 'pedestrian', 'steps', 'cycleway', 'track', 'corridor', 'construction', 'proposed', 'platform', 'bridleway']);
@@ -47,9 +49,10 @@ export class CityDrive {
   private readonly clock = new FixedStepClock(1 / CFG.physicsHz, CFG.maxStepsPerFrame);
   readonly data = new Map<string, CityData>();
   private center: [number, number] | null = null;
+  private readonly rings = new Map<string, ReturnType<typeof footprints>>();
 
-  add(key: string, d: CityData): void { this.data.set(key, d); this.index.set(key, grid(d)); this.center = null; this.traffic.invalidate(); }
-  remove(key: string): void { this.data.delete(key); this.index.delete(key); this.center = null; this.traffic.invalidate(); }
+  add(key: string, d: CityData): void { this.data.set(key, d); this.index.set(key, grid(d)); this.rings.set(key, footprints(d.buildings.map((b) => ({ id: b.id, pts: b.pts, h: b.h ?? 9, holes: b.holes })))); this.center = null; this.traffic.invalidate(); }
+  remove(key: string): void { this.data.delete(key); this.index.delete(key); this.rings.delete(key); this.center = null; this.traffic.invalidate(); }
 
   /** Tramos en las celdas de 50 m a `r` celdas o menos. */
   *near(x: number, y: number, r: number): Generator<Seg> {
@@ -93,15 +96,32 @@ export class CityDrive {
     if (this.center && Math.hypot(x - this.center[0], y - this.center[1]) < 100) return;
     this.center = [x, y];
     const world = new CollisionWorld();
-    for (const d of this.data.values())
-      for (const b of d.buildings) {
-        if (Math.hypot(b.pts[0]![0] / 10 - x, b.pts[0]![1] / 10 - y) > 350) continue;
-        // muro por arista: válido también para plantas cóncavas y patios
-        for (let i = 1; i < b.pts.length; i++) {
-          const [ax, ay] = b.pts[i - 1]!, [bx, by] = b.pts[i]!;
-          if (ax !== bx || ay !== by) world.addWall(ax / 10, ay / 10, bx / 10, by / 10, 0.3, 'building');
+    // mismos contornos que se dibujan: sin muros invisibles
+    for (const rings of this.rings.values())
+      for (const footprint of rings) {
+        if (Math.hypot(footprint.ring[0]!.x - x, footprint.ring[0]!.y - y) > 350) continue;
+        for (const ring of [footprint.ring, ...footprint.holes])
+          ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; world.addWall(a.x, a.y, b.x, b.y, 0.3, 'building'); });
+      }
+    for (const d of this.data.values()) {
+      for (const p of d.points ?? []) {
+        const px = p.p[0] / 10, py = p.p[1] / 10;
+        if (/^(tree|street_lamp|bollard)$/.test(p.type) && Math.hypot(px - x, py - y) < 200) {
+          const info = p.municipalData ?? p;
+          const treeHeight = Number(info.height ?? p.height) || 8;
+          const treeRadius = Math.max(0.18, Math.min(0.65, treeHeight * 0.018));
+          const radius = p.type === 'tree' ? treeRadius : p.type === 'bollard' ? 0.12 : 0.09;
+          world.addWall(px - radius, py, px + radius, py, radius * 2, 'wall');
         }
       }
+      for (const a of d.areas ?? []) {
+        if (!/^(wall|fence|hedge)$/.test(a.kind)) continue;
+        for (let i = 1; i < a.pts.length; i++) {
+          const ax = a.pts[i - 1]![0] / 10, ay = a.pts[i - 1]![1] / 10;
+          if (Math.hypot(ax - x, ay - y) < 200) world.addWall(ax, ay, a.pts[i]![0] / 10, a.pts[i]![1] / 10, 0.2, 'wall');
+        }
+      }
+    }
     this.car.world = world;
     this.car.terrain = { heightAt: (px, py) => this.heightAt(px, py) };
   }

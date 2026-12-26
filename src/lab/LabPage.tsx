@@ -171,12 +171,6 @@ function MapView({ hud, trail }: { hud: HudSnapshot; trail: readonly TrailPoint[
             const color = hud.signals[c.group as string];
             return <circle key={`p${c.id}`} cx={(c.a[0] + c.b[0]) / 2 + 3} cy={-(c.a[1] + c.b[1]) / 2} r={0.6} fill={color === 'green' ? '#2f9e44' : color === 'amber' ? '#f59f00' : '#e03131'} />;
           })}
-          /** Repetidores ("minisemaforos"): luz duplicada a mitad de la calle, visible aunque el semáforo principal quede oculto por un vehículo delante. */
-          {townViewAssets(hud.grid).signalRepeaters.map((r, i) => {
-            const color = hud.signals[r.group];
-            const c = color === 'green' ? '#2f9e44' : color === 'amber' ? '#f59f00' : '#e03131';
-            return <circle key={`rp${i}`} cx={r.x} cy={-r.y} r={0.85} fill={c} stroke="#111" strokeWidth={0.12} opacity={color === undefined ? 0.35 : 1} />;
-          })}
           {hud.agents.map((a, i) => (
             <g key={`a${i}`} transform={`translate(${a.x.toFixed(2)} ${(-a.y).toFixed(2)}) rotate(${(-a.psi * DEG).toFixed(1)})`}>
               <rect x={-a.length / 2} y={-0.85} width={a.length} height={1.7} rx={0.4} fill={a.braking ? '#c92a2a' : '#868e96'} />

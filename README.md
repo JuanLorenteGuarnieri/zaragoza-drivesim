@@ -2,18 +2,23 @@
 
 Simulador de conducción urbana y formación vial basado en Zaragoza. Aplicación web **estática** (sin backend) desplegada en **GitHub Pages**. Vehículo inicial: turismo compacto con cambio manual.
 
-> **Estado (18/12/2026): Fases 0–5 implementadas sobre un mundo SINTÉTICO, sin render 3D ni datos reales de Zaragoza.** Hay un banco de pruebas en `#/lab` (vehículo manual, pueblo y malla con tráfico y peatones, motor de reglas y evaluador de conducción con informe imprimible). **No es todavía un simulador de Zaragoza**: faltan el entorno geográfico real (Fase 1), el render 3D, **probarlo en navegadores reales** (examen, prácticas, historial, voz e IndexedDB no se han abierto en ninguno) y verificar la tabla de criterios de la DGT (S-12). La evaluación **no es una certificación oficial**: usa un catálogo de 322 faltas cuyas gravedades vienen de una guía de terceros (DGT 2019) aún no verificada contra el PDF oficial, y solo 120 de las 296 aplicables al permiso B son detectables hoy (`docs/modules/dgt-fault-coverage.md`). Decisiones y estado real en `docs/`. **Lo que falta o no está verificado (empezando por contrastar las normas con el PDF oficial de la DGT) está en [`docs/PENDING.md`](docs/PENDING.md).**
+> **Estado (26/12/2026):** existe un visor urbano de Zaragoza con datos OSM publicados, streaming por sectores, modelos procedurales y simulación de tráfico propia. El núcleo `sim-core` también contiene física, tráfico y evaluación, pero su integración completa con el visor de ciudad sigue pendiente. Los datos publicados v5 han sido reparados geométricamente; incluyen 316 sectores, 19.976 huellas, 46.168 vías y 12.221 puntos (24 árboles protegidos municipales integrados). Todavía faltan áreas, farolas y la descarga de los inventarios municipales generales de arbolado y paradas para que pase la validación estricta completa. **No se ha verificado el comportamiento en navegadores ni hardware reales.** La evaluación usa un catálogo de 322 criterios, de los que 16 están contrastados con el PDF oficial DGT de diciembre de 2026; no es una certificación oficial. Estado detallado en [`docs/PENDING.md`](docs/PENDING.md) y procedencia en [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
 > Simulación formativa, **no oficial**; sin afiliación con la DGT ni con el Ayuntamiento de Zaragoza.
 
 ## Empezar (menos de 5 minutos)
-Requisitos: Node ≥ 22.
+Requisitos: Node ≥ 22. Para regenerar los datos GIS: Python ≥ 3.11, `pyproj` y `shapely`.
 ```bash
-npm install react react-dom
-npm install -D vite @vitejs/plugin-react typescript vitest @types/react @types/react-dom
-npm run ci        # typecheck + tests + build + verificación de dist
+npm ci
+npm run ci        # typecheck + reglas + tests + build + verificación de dist
 npm run dev       # servidor local
 ```
-`package.json` no fija versiones de dependencias a propósito (no se pudieron consultar sin red al crear el scaffold): tras instalar, **commitea `package-lock.json`** (el CI usa `npm ci`). Detalles y subruta de Pages: `docs/DEPLOYMENT.md`.
+Para reconstruir el mapa completo (requiere acceso a Overpass, MDT/INSPIRE del IGN-Catastro y WFS municipales):
+```bash
+python -m pip install -r requirements-geo.txt
+npm run test:geo       # regresiones del integrador municipal
+npm run city:build:full
+```
+El workflow manual [`.github/workflows/city-data.yml`](.github/workflows/city-data.yml) ejecuta la misma cadena y solo publica si la validación estricta pasa. Detalles y subruta de Pages: `docs/DEPLOYMENT.md`.
 
 ## Estructura
 ```
@@ -32,8 +37,10 @@ src/
   report/                      informe imprimible (HTML) y descarga
 data/rules/dgt/               criterios de calificación (JSON emitido de `dgt-2026-12.ts`; transcripción parcial)
   App.tsx, HomePage.tsx, main.tsx   enrutado por hash, portada con el sondeo M0
-tools/                         pipeline geográfico Python (Fase 1; solo desarrollo)
-data/                          fixtures y sobrescrituras; NUNCA datos originales
+scripts/geo/                    pipeline OSM/WFS, reparación GIS y validador de sectores
+public/city/                    snapshot sectorizado de la ciudad y manifest.json
+data/sources/zaragoza/         snapshots GeoJSON municipales y metadata/hash de procedencia
+data/                          fixtures, reglas, sobrescrituras y fuentes de datos registradas
 docs/                          documentación (ver abajo)
 ```
 Estructura prevista al crecer (no creada todavía): `src/render`, `src/sim-core/{vehicle,traffic,pedestrians,rules,evaluator,scenarios}`, `src/persistence`, `src/ui`, `tools/geo-pipeline`, `data/{fixtures,overrides,rules}`.

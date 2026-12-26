@@ -1,6 +1,6 @@
 # Inventario de fuentes geográficas y normativas
 
-**Última verificación:** 03/12/2026. Leyenda: 🟢 comprobado en fuente primaria · 🟡 fuente secundaria · 🔴 sin comprobar.
+**Última verificación:** 26/12/2026. Leyenda: 🟢 comprobado en fuente primaria · 🟡 fuente secundaria · 🔴 sin comprobar.
 **Regla:** ningún dato se publica en GitHub Pages hasta que su fila tenga la columna *Redistribución* resuelta y la atribución en el manifiesto (ver `docs/research/FEASIBILITY_REPORT.md` R1). **No se contacta con terceros** (decisión del propietario, 04/12/2026): todo se resuelve con documentación pública.
 
 ## 1. Fuentes candidatas
@@ -49,7 +49,7 @@
 
 | ID | Documento | Uso | Estado |
 |---|---|---|---|
-| N-01 | **DGT — Criterios de calificación del examen práctico en vías abiertas, diciembre 2026** | Reglas del evaluador | 🟢 localizado y leído; **transcripción parcial (S-12 abierto, ADR-0015)**: 14 reglas confirmadas, 26 provisionales. Página: `dgt.es/.../examen-practico/`; la versión de dic-2026 y el `sha256` del PDF no están verificados |
+| N-01 | **DGT — Criterios de calificación del examen práctico en vías abiertas, diciembre 2026** | Reglas del evaluador | 🟡 PDF oficial incluido en `docs/CRITERIOS_DE_CALIFICACION_DICIEMBRE_2026.pdf`; SHA-256 `d989b9824459c1975999edca5017a9948841c8c02d2ddc8bc04a7fc54ec60dba`; 16 filas confirmadas, transcripción global parcial (S-12) |
 | N-02 | Reglamento General de Circulación (RD 1428/2003) y TRLTSV (RDL 6/2015) | Prioridades, señales, límites | 🟡 leer del BOE al implementar cada regla |
 | N-03 | Reglamento General de Conductores (RD 818/2009) | Marco del examen | 🟡 |
 | N-04 | Ordenanza municipal de circulación de Zaragoza | Zonas 30, carriles bici, estacionamiento | 🔴 localizar |
@@ -78,9 +78,51 @@ Cada sector y capa publicada incluirá en `manifest.json`: ID de fuente (esta ta
 
 ## Guía de faltas de terceros (ADR-0016)
 - **Fuente:** https://misfaltasdeconducir.com/guia-fallos y una página por clave (`/fallo/<clave>-<slug>`), consultadas el 19–20/12/2026. Tercero, no oficial; dice basarse en el documento «Criterios de Calificación en Vías Abiertas» de la DGT de **septiembre de 2019**.
-- **Uso:** solo las listas de faltas por gravedad (82 claves, 322 faltas), resumidas en `data/rules/dgt/guia-fallos-extraccion.txt`. El texto divulgativo no se usa.
+- **Uso:** origen provisional de las faltas no cotejadas; listas por gravedad (82 claves, 322 faltas), resumidas en `data/rules/dgt/guia-fallos-extraccion.txt`. El texto divulgativo no se usa. Las tres filas de calado indicadas en `docs/modules/dgt-evaluator.md` se han contrastado con el PDF oficial de diciembre de 2026.
 - **Licencia/condiciones:** no se han revisado; se guardan descripciones resumidas, no el texto de la página.
-- **Riesgos:** la guía puede divergir del PDF oficial vigente (versión de 2019 frente a la de dic-2026). S-12 sigue abierto.
+- **Riesgos:** la guía puede divergir del PDF oficial vigente (versión de 2019 frente a la de dic-2026). S-12 sigue abierto hasta cotejar todas las filas; el informe identifica lo provisional.
 
-## Mapa urbano (OSM)
-`scripts/geo/build-city.mjs` genera `public/city/` (sectores de 1 km, ODbL, atribución obligatoria en la interfaz). Se ejecuta con el workflow manual `city-data.yml`; después hay que lanzar el despliegue a mano. Alturas sin dato: 9 m (`estimated`). Sin relieve ni fases semafóricas.
+
+## Capas municipales de Zaragoza integradas / preparadas (26/12/2026)
+
+Los endpoints se descargan como GeoJSON en **ETRS89 / UTM 30N (EPSG:25830)**. El programa `scripts/geo/fetch-municipal-layers.mjs` pagina WFS 2.0, valida que la respuesta sea una `FeatureCollection`, comprueba el total anunciado por el servicio, calcula SHA-256 y solo escribe los archivos y `metadata.json` cuando las tres descargas terminan correctamente. `scripts/geo/integrate-municipal-layers.py` transforma los puntos a coordenadas locales del simulador, evita duplicados próximos con los puntos OSM y registra en `manifest.json` la procedencia y el resultado de integración.
+
+| Capa | Catálogo / WFS | Última actualización indicada | Situación en este snapshot | Uso y cautelas |
+|---|---|---:|---|---|
+| Árboles protegidos | [Ficha 6786](https://www.zaragoza.es/web/espacio-de-datos/servicio/catalogo/6786) · `infraestructuraverde:arbol_protegido` | 01/10/2026 · mensual | **Descargada e integrada: 24 entidades**. GeoJSON en `data/sources/zaragoza/arboles_protegidos.geojson`; hash y atribución en `metadata.json` y `public/city/manifest.json`. | Subconjunto protegido, no inventario completo. Los atributos disponibles incluyen especie, altura y diámetro de copa. |
+| Arbolado en vía pública | [Ficha 6580](https://www.zaragoza.es/web/espacio-de-datos/servicio/catalogo/6580) · `idezar_base:arboles_2022` | 31/12/2022 · no planificada | Endpoint WFS y descarga automática implementados; **no está descargada en este snapshot**. | Inventario general antiguo; no debe interpretarse como estado de arbolado actual sin contraste. |
+| Paradas de autobús | [Ficha 4008](https://www.zaragoza.es/web/espacio-de-datos/servicio/catalogo/4008) · `movilidad:MU3_paradas_BUS` | 15/07/2025 · irregular | Endpoint WFS y descarga automática implementados; **no está descargada en este snapshot**. | Añade ubicación/nombre/código/sentido; no aporta por sí sola líneas, horarios ni posiciones en tiempo real. |
+
+**Estado de acceso:** el WFS de árboles protegidos sí se pudo consultar y devolvió 24 entidades. Las otras dos capas están registradas con sus endpoints oficiales y el pipeline las descargará desde GitHub Actions; el entorno local de esta iteración no pudo resolver el host municipal para descargarlas directamente. No se fabrican entidades ni se simula una descarga satisfactoria.
+
+**Atribución:** las capas municipales se publican con metadatos de fuente, fecha de actualización indicada en catálogo, CRS, URL WFS, número de entidades y SHA-256. Se conserva la fórmula de atribución exigida por el aviso legal municipal y se aclara que el Ayuntamiento no patrocina ni respalda el proyecto. Antes de redistribuir un snapshot actualizado, se debe conservar la ficha/licencia vigente de cada conjunto; no asumir que la licencia de un dataset es idéntica a la de otro.
+
+## Mapa urbano (OSM) y regeneración
+
+`scripts/geo/build-city.mjs` genera `public/city/` a partir de 64 consultas Overpass sectorizadas; incluye edificios, carreteras, puntos, vegetación, calmado de tráfico, agua, parques, aparcamientos, raíles y barreras. Los miembros exteriores e interiores de relaciones multipolígono se cosen antes de publicar; los patios se guardan como `holes`. El pipeline de reparación se ejecuta en este orden:
+
+1. `repair-building-rings.mjs --apply`: cose fragmentos abiertos solo con el mismo ID OSM y extremos coincidentes.
+2. `enrich.py`: descarga el MDT del IGN y datos de edificios del Catastro; genera `terrain.json` y aplica alturas catastrales.
+3. `repair-geometries.py --apply`: limpia vértices repetidos, repara polígonos con GEOS `make_valid`, conserva patios válidos y elimina tramos de carretera con menos de dos puntos.
+4. `fetch-municipal-layers.mjs`: obtiene y verifica los tres inventarios municipales.
+5. `integrate-municipal-layers.py`: integra árboles y paradas evitando duplicados próximos.
+6. `refresh-city-manifest.mjs` y `validate-city-data.mjs --strict`: recalculan hashes/totales, incluido el hash de `terrain.json`, y bloquean la publicación si falla la geometría, falta relieve, faltan parques/agua/árboles/farolas o no están registradas las tres capas municipales.
+
+El snapshot local de esta fase contiene **316 sectores, 19.976 huellas de edificio, 46.168 vías y 12.221 puntos**, entre ellos 24 árboles protegidos municipales. La validación geométrica estricta pasa. Siguen ausentes **áreas y farolas**, y todavía no se han descargado los otros dos inventarios municipales en el snapshot local; por tanto, el modo `--strict` completo debe fallar hasta que se ejecute el workflow en un entorno con acceso a los servicios. El flujo no debe publicar un mapa incompleto.
+
+## 3. Capas municipales adicionales detectadas (no integradas todavía)
+
+| ID | Dataset | Estado de catálogo | Uso candidato |
+|---|---|---|---|
+| V-04 | [Palmeras de Zaragoza](https://www.zaragoza.es/web/espacio-de-datos/servicio/catalogo/6781) | Público; última actualización indicada 01/10/2026; mensual; EPSG:25830 | Completar vegetación arbórea con tipo de especie y dimensiones si el WFS las expone |
+| V-05 | [Arbustos topiaria de Zaragoza](https://www.zaragoza.es/web/espacio-de-datos/servicio/catalogo/6782) | Público; última actualización indicada 01/10/2026; mensual; EPSG:25830 | Setos y elementos ornamentales con geometría puntual; validar simbología y colisión por separado |
+
+Ambas fichas anuncian distribución WFS en el workspace municipal de Infraestructura Verde. No se han descargado ni se contabilizan en el manifiesto de esta fase.
+
+## 4. Modelos digitales del terreno (IGN/CNIG)
+
+El `terrain.json` actual procede del WCS `Elevacion4258_25` y mantiene una malla de aproximadamente 25 m (720 × 630 celdas). Es suficiente como relieve base de la ciudad, pero **no resuelve la mejora de detalle del punto 245**.
+
+El PNOA-LiDAR/CNIG publica productos de mayor resolución: MDT05 (5 m, primera cobertura), MDT02 (2 m, segunda cobertura 2015–2021) y MDT50 cm (0,5 m, tercera cobertura 2022–2025). La disponibilidad concreta por hoja debe comprobarse en el Centro de Descargas antes de seleccionar una cobertura para Zaragoza. No se debe reemplazar la malla actual por un único JSON de decenas de millones de celdas: la integración correcta debe recortar por hoja y crear teselas multinivel/LOD, conservar los CRS y datums verticales y diferenciar MDT (suelo) de MDS (edificios/vegetación).
+
+Fuentes: [productos PNOA-LiDAR](https://pnoa.ign.es/pnoa-lidar/productos-a-descarga), [Centro de Descargas CNIG — modelos digitales de elevaciones](https://centrodedescargas.cnig.es/CentroDescargas/modelos-digitales-elevaciones).

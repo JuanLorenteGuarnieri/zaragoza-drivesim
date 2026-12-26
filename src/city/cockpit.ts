@@ -28,6 +28,7 @@ export function createCockpit(camera: THREE.PerspectiveCamera) {
   const mirrors = [
     { w: 0.3, h: 0.09, pos: [0.36, 0.24, -0.7], yaw: 0, fov: 22 }, // interior
     { w: 0.17, h: 0.11, pos: [-0.6, -0.27, -0.75], yaw: -0.3, fov: 35 }, // retrovisor izquierdo
+    { w: 0.17, h: 0.11, pos: [0.82, -0.27, -0.75], yaw: 0.3, fov: 35 }, // retrovisor derecho
   ].map((m) => {
     const target = new THREE.WebGLRenderTarget(360, Math.round((360 * m.h) / m.w));
     target.texture.wrapS = THREE.RepeatWrapping;

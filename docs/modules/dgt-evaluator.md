@@ -1,10 +1,10 @@
 # Módulo: evaluador de conducción (criterios DGT)
 
-> **Estado de la implementación (20/12/2026) — ADR-0015 y ADR-0016.** `src/sim-core/evaluator/` (`Evaluator`, detectores `detect-*.ts`, catálogo de **322 faltas / 82 claves**, baremo) e informe en `src/report/`. **Las gravedades proceden de una guía de terceros (https://misfaltasdeconducir.com/guia-fallos), que dice basarse en el documento de la DGT de septiembre de 2019; NO están verificadas contra el PDF oficial ni se ha confirmado la versión de diciembre de 2026.** Solo 13 filas (`status: 'confirmed'`) coinciden además con las clasificaciones del documento oficial de §3. El informe muestra dos veredictos (todas las faltas / solo las confirmadas).
+> **Estado de la implementación (26/12/2026) — ADR-0015 y ADR-0016.** `src/sim-core/evaluator/` (`Evaluator`, detectores `detect-*.ts`, catálogo de **322 faltas / 82 claves**, baremo) e informe en `src/report/`. Se ha incluido el PDF oficial DGT de diciembre de 2026 en `docs/CRITERIOS_DE_CALIFICACION_DICIEMBRE_2026.pdf` y se han marcado 16 filas (`status: 'confirmed'`) tras cotejo visual. Las otras 306 filas siguen basadas provisionalmente en la guía de terceros; la transcripción global permanece parcial. El informe distingue las faltas confirmadas de las provisionales.
 >
 > **Cobertura (medida con un golden por falta): 120 detectadas + 8 por eventos del examinador, de las 296 que aplican al B (41 %); 168 sin soportar (con motivo) y 26 que no aplican** → `docs/modules/dgt-fault-coverage.md` (`npm run rules:coverage`).
 >
-> Cómo cerrar S-12: abrir el PDF oficial, contrastar cada fila (la extracción está en `data/rules/dgt/guia-fallos-extraccion.txt`), corregir las diferencias en `src/sim-core/evaluator/fault-catalog.ts`, rellenar `source.sha256` y `retrievedAt`, resolver la discrepancia del calado (13.1.2 en §3 frente a 13.1.5/13.2.1/13.2.2/13.1.6 en la guía) y `npm run rules:emit && npm run rules:coverage && npm test`.
+> Cómo cerrar S-12: contrastar las 322 filas (la extracción auxiliar está en `data/rules/dgt/guia-fallos-extraccion.txt`) con el PDF oficial, corregir las diferencias en `src/sim-core/evaluator/fault-catalog.ts`, y marcar `confirmed` únicamente las verificadas. El `sha256` y `retrievedAt` del PDF ya están registrados. Las tres filas de calado cotejadas son 13.1.5-L4, 13.2.1-L2 y 13.2.2-L1; no debe mantenerse la referencia anterior a 13.1.2. Al terminar: `npm run rules:emit && npm run rules:coverage && npm test`.
 
 **Fuente normativa:** *Criterios de calificación* de la DGT, **versión de diciembre de 2026**, publicada en la página "Examen práctico en vías abiertas" (actualizada el 01/12/2026) 🟢. Webs de autoescuelas que citan "marzo de 2026" quedan **superadas**: no usarlas como fuente.
 
@@ -18,13 +18,15 @@ Los informes de la DGT usan estas claves (el grupo 10 no existe en la tabla ofic
 1 Comprobaciones previas · 2 Instalación en el vehículo · 3 Incorporación · 4 Progresión normal (4.1 carril, 4.2 separación frontal, 4.3 separación lateral, 4.4 velocidad adaptada, 4.5 velocidad máxima, 4.6 observación) · 5 Desplazamientos laterales · 6 Adelantamientos · 7 Intersecciones · 8 Cambio de sentido · 9 Paradas y estacionamientos · 11 Obediencia de señales (11.1 agentes, 11.2 balizamiento, 11.3 semáforos, 11.4 verticales, 11.5 marcas viales) · 12 Luces · 13 Manejo de mandos · 14 Otros mandos y accesorios · 15 Durante la prueba (15.1 peligro: accidente, maniobra evasiva, falta de visibilidad, pérdida de dominio, intervención del profesor; 15.2 bordillo; 15.3 indicaciones del examinador).
 
 ## 3. Reglas explícitamente confirmadas en el documento (🟢)
+
+**Actualización 26/12/2026:** se ha incorporado `docs/CRITERIOS_DE_CALIFICACION_DICIEMBRE_2026.pdf` (SHA-256 `d989b9824459c1975999edca5017a9948841c8c02d2ddc8bc04a7fc54ec60dba`). Se han cotejado visualmente las tres filas de calado indicadas en la tabla: `13.1.5-L4` (`F.STALL_GEAR`), `13.2.1-L2` (`F.STALL_BRAKE`) y `13.2.2-L1` (`F.STALL_START`), todas leves. El resto del catálogo sigue parcialmente basado en la guía de terceros; `transcription` se mantiene en `partial`.
 | Clave | Regla | Clasificación |
 |---|---|---|
 | 4.5 / 11.4 / 11.5.3 | Exceso sobre el límite: > 10 y ≤ 20 km/h · > 20 y ≤ 30 · > 30 | L · D · E |
 | 11.4 y 11.5.2/11.5.3 | STOP con línea: primera detención omitida / segunda detención omitida | L (por 11.5.2) · E (por 11.4) |
 | 11.3 | No respetar semáforo en rojo | E (con la nota sobre perder de vista la luz) |
 | 11.5.2 | Peatón/ciclista cruzando que debe desviarse, detenerse o modificar paso / debe seguir esperando | E · D |
-| 13.1.2 y 13.2.x | Calado del motor | **Una falta L por cada calado** |
+| 13.1.5 / 13.2.1 / 13.2.2 | Calado por marcha incorrecta, frenado y arranque | **L** en las tres filas cotejadas con el PDF oficial de diciembre de 2026 |
 | 15.1.1, 15.1.2, 15.1.4, 15.1.6 | Accidente; maniobra evasiva de otros; pérdida de dominio; intervención del profesor/AEB | E |
 | 15.2 | Subir al bordillo con alguna rueda (L si es la rueda trasera de un turismo circulando; no se califica en bordillos rebajados en maniobras) | E / L |
 | 9.4 | Tiempo máximo del estacionamiento: 2 minutos | — |

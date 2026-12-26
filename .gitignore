@@ -6,5 +6,7 @@ dist/
 # Datos geográficos: nunca originales en el repo (ver docs/DATA_SOURCES.md)
 data/raw/
 data/work/
+public/city/
+data/sources/zaragoza/
 tools/.venv/
 __pycache__/

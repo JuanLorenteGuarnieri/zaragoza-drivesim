@@ -12,7 +12,7 @@ function go(d: CityDrive): void {
 describe('CityDrive', () => {
   it('avanza por la calle y choca contra una fachada', () => {
     const d = new CityDrive();
-    d.add('a', { roads: [{ pts: [[0, 0], [2000, 0]], type: 'residential' }], buildings: [{ pts: [[80, -100], [80, 100]] }] });
+    d.add('a', { roads: [{ pts: [[0, 0], [2000, 0]], type: 'residential' }], buildings: [{ pts: [[80, -100], [100, -100], [100, 100], [80, 100], [80, -100]] }] });
     expect(d.spawn(0, 0)).toBe(true);
     go(d);
     expect(d.car.chassis.x).toBeGreaterThan(2);

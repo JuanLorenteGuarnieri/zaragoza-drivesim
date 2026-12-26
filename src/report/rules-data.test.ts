@@ -13,8 +13,8 @@ describe('datos de criterios DGT emitidos', () => {
 
   it('no declara una huella que no se haya calculado', () => {
     const emitted = JSON.parse(rulesRaw);
-    expect(emitted.source.sha256).toBeNull();
-    expect(emitted.source.retrievedAt).toBeNull();
+    expect(emitted.source.sha256).toBe('d989b9824459c1975999edca5017a9948841c8c02d2ddc8bc04a7fc54ec60dba');
+    expect(emitted.source.retrievedAt).toBe('2026-12-26');
     expect(emitted.source.transcription).toBe('partial');
   });
 

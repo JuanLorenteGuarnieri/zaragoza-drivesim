@@ -21,7 +21,15 @@
     "rules:validate": "node --experimental-strip-types --no-warnings scripts/validate-rules.mjs",
     "rules:emit": "node --experimental-strip-types --no-warnings scripts/validate-rules.mjs --emit",
     "evaluator:mutate": "node scripts/mutate-evaluator.mjs",
-    "rules:coverage": "node --experimental-strip-types --no-warnings scripts/coverage-report.mjs"
+    "rules:coverage": "node --experimental-strip-types --no-warnings scripts/coverage-report.mjs",
+    "city:validate": "node scripts/geo/validate-city-data.mjs",
+    "city:validate:strict": "node scripts/geo/validate-city-data.mjs --strict",
+    "city:repair": "node scripts/geo/repair-building-rings.mjs --apply && python scripts/geo/repair-geometries.py --apply && node scripts/geo/refresh-city-manifest.mjs",
+    "city:validate:geometry": "node scripts/geo/validate-city-data.mjs --strict-geometry",
+    "city:fetch:municipal": "node scripts/geo/fetch-municipal-layers.mjs",
+    "city:integrate:municipal": "python scripts/geo/integrate-municipal-layers.py && node scripts/geo/refresh-city-manifest.mjs",
+    "city:build:full": "node scripts/geo/build-city.mjs && node scripts/geo/repair-building-rings.mjs --apply && python scripts/geo/enrich.py && python scripts/geo/repair-geometries.py --apply && node scripts/geo/refresh-city-manifest.mjs && node scripts/geo/fetch-municipal-layers.mjs && python scripts/geo/integrate-municipal-layers.py && node scripts/geo/refresh-city-manifest.mjs && node scripts/geo/validate-city-data.mjs --strict",
+    "test:geo": "python -m unittest discover -s tests/geo -v"
   },
   "dependencies": {
     "react": "^19.3.1",

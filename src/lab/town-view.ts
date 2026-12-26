@@ -12,8 +12,6 @@ export interface TownView {
   readonly connections: ReadonlyArray<{ readonly id: string; readonly pts: ReadonlyArray<readonly [number, number]>; readonly width: number }>;
   /** Líneas de detención y, si el movimiento va con semáforo, su grupo (para pintar la luz en la línea). */
   readonly stopLines: ReadonlyArray<{ readonly a: readonly [number, number]; readonly b: readonly [number, number]; readonly group: string | null }>;
-  /** Repetidores de semáforo (“minisemaforos” a mitad de la calle): luz duplicada del grupo semafórico visible aunque el coche se pare detrás de otros vehículos delante del semáforo principal. */
-  readonly signalRepeaters: ReadonlyArray<{ readonly x: number; readonly y: number; readonly group: string }>;
   readonly crossings: ReadonlyArray<{ readonly id: string; readonly a: readonly [number, number]; readonly b: readonly [number, number]; readonly width: number; readonly group: string | null }>;
   readonly signs: ReadonlyArray<{ readonly x: number; readonly y: number; readonly code: string; readonly value: number | null }>;
   /** Posición de salida del coche en el pueblo: carril de ida de la calle Mayor, en el extremo oeste. */
@@ -32,28 +30,6 @@ export function buildTownView(data: RoadData = buildTestTown(), start: { readonl
       return { a: m.geometry[0] as readonly [number, number], b: m.geometry[m.geometry.length - 1] as readonly [number, number], group: ctl !== undefined && ctl.data.control.kind === 'signal' ? ctl.data.control.group : null };
     });
   const crossings = data.crossings.map((c) => ({ id: c.id, a: c.geometry[0] as readonly [number, number], b: c.geometry[c.geometry.length - 1] as readonly [number, number], width: c.width, group: c.group ?? null }));
-  /** Repetidores ("minisemaforos"): una copia de la luz del grupo colocada a mitad de cada tramo de llegada, antes de la línea de detención. Así el conductor parado detrás de otro vehículo frente al semáforo principal sigue viendo el color. */
-  const signalRepeaters: Array<{ readonly x: number; readonly y: number; readonly group: string }> = [];
-  const semaforoGroups = new Set<string>();
-  for (const m of data.markings) {
-    if (m.kind !== 'stop-line' || m.laneId === undefined) continue;
-    const ctl = network.connectionsFrom(m.laneId).find((c) => c.data.control.kind === 'signal');
-    if (ctl === undefined) continue;
-    const ctrl = ctl.data.control;
-    if (ctrl.kind !== 'signal') continue;
-    const group = ctrl.group;
-    if (semaforoGroups.has(group)) continue;
-    semaforoGroups.add(group);
-    const lane = network.lanes.get(m.laneId);
-    if (!lane) continue;
-    const a = m.geometry[0] as readonly [number, number];
-    const b = m.geometry[m.geometry.length - 1] as readonly [number, number];
-    const cx = (a[0] as number + b[0] as number) / 2;
-    const cy = (a[1] as number + b[1] as number) / 2;
-    const h = lane.line.headingAt(lane.line.length);
-    const back = 8; // m por delante de la línea de detención, en medio de la calzada (visible para quien va detrás)
-    signalRepeaters.push({ x: cx - Math.cos(h) * back, y: cy - Math.sin(h) * back, group });
-  }
   const signs = data.signs.map((s) => {
     const lane = network.lanes.get(s.laneId)!;
     const p = lane.line.pointAt(s.s);
@@ -63,7 +39,7 @@ export function buildTownView(data: RoadData = buildTestTown(), start: { readonl
   });
   const m0 = network.lanes.get(start.laneId)!;
   const p0 = m0.line.pointAt(start.s);
-  return { data, network, lanes, connections, stopLines, crossings, signs, signalRepeaters, start: { x: p0[0], y: p0[1], psi: m0.line.headingAt(start.s) } };
+  return { data, network, lanes, connections, stopLines, crossings, signs, start: { x: p0[0], y: p0[1], psi: m0.line.headingAt(start.s) } };
 }
 
 /** Malla sintética 6×5 de la Fase 4 (con tráfico y peatones): el coche sale en el carril de ida de la fila central. */

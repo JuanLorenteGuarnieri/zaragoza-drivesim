@@ -8,8 +8,8 @@ import type { PlanarVehicle } from '../vehicle/chassis.ts';
  *    vértices del polígono dentro del OBB (normal = la de la cara más cercana del coche). Los polígonos candidatos salen de una
  *    rejilla uniforme.
  *  · Respuesta: impulsos secuenciales con acumulación (normal con restitución + rozamiento de Coulomb) sobre (vx, vy, ω) del centro
- *    de gravedad, y corrección de posición Gauss-Seidel con holgura. Los círculos se tratan como cuerpos ligeros cuya respuesta
- *    propia lleva el sistema de peatones: solo reciben el impulso en el lado del coche.
+ *    de gravedad, y corrección de posición Gauss-Seidel con holgura. Los peatones se tratan como cuerpos ligeros gestionados por el
+ *    sistema de peatones; los coches del tráfico son OBB cinemáticos con velocidad relativa, sin impulso recíproco al agente.
  *
  * Límites (documentados en docs/modules/collision.md): sin detección continua (un muro de 0,3 m se atraviesa por encima de ~250 km/h
  * a 60 Hz), sin subir bordillos (el bordillo es un muro bajo con más rozamiento), sin geometría 3D, sin deformación ni daños, el
@@ -73,11 +73,29 @@ interface Poly {
   readonly maxX: number;
   readonly maxY: number;
 }
+export interface CircleOptions {
+  /** `pedestrian` conserva el comportamiento histórico; `vehicle` es un obstáculo móvil cinemático. */
+  readonly kind?: 'pedestrian' | 'vehicle';
+  /** Velocidad de un vehículo del tráfico en ejes mundiales (m/s). */
+  readonly velocityX?: number;
+  readonly velocityY?: number;
+  readonly restitution?: number;
+  readonly friction?: number;
+}
 interface Circle {
   id: number;
   x: number;
   y: number;
   r: number;
+  kind: 'pedestrian' | 'vehicle';
+  velocityX: number;
+  velocityY: number;
+  restitution: number;
+  friction: number;
+  shape: 'circle' | 'box';
+  psi: number;
+  halfLength: number;
+  halfWidth: number;
   /** Tiempo (s) hasta el que este peatón no colisiona, tras un atropello. */
   deadUntil: number;
 }
@@ -171,14 +189,52 @@ export class CollisionWorld {
     );
   }
 
-  /** Crea o mueve un círculo (peatón). El id debe ser del llamante (no colisiona con los de polígonos: se guardan aparte). */
-  setCircle(id: number, x: number, y: number, r: number): void {
+  /**
+   * Crea o mueve un círculo. Por defecto es un peatón para mantener la API existente.
+   * Los vehículos del tráfico se modelan con `setVehicleBox` como OBB cinemáticos; su velocidad se
+   * considera al calcular el impacto, aunque todavía no reciben el impulso recíproco.
+   */
+  setCircle(id: number, x: number, y: number, r: number, options: CircleOptions = {}): void {
+    const kind = options.kind ?? 'pedestrian';
     const c = this.circles.get(id);
-    if (c === undefined) this.circles.set(id, { id, x, y, r, deadUntil: -Infinity });
+    if (c === undefined) this.circles.set(id, {
+      id, x, y, r, kind,
+      velocityX: options.velocityX ?? 0,
+      velocityY: options.velocityY ?? 0,
+      restitution: options.restitution ?? (kind === 'vehicle' ? 0.1 : 0),
+      friction: options.friction ?? (kind === 'vehicle' ? 0.35 : 0),
+      shape: 'circle', psi: 0, halfLength: 0, halfWidth: 0,
+      deadUntil: -Infinity,
+    });
     else {
       c.x = x;
       c.y = y;
       c.r = r;
+      c.kind = kind;
+      c.velocityX = options.velocityX ?? 0;
+      c.velocityY = options.velocityY ?? 0;
+      c.restitution = options.restitution ?? (kind === 'vehicle' ? 0.1 : 0);
+      c.friction = options.friction ?? (kind === 'vehicle' ? 0.35 : 0);
+      c.shape = 'circle'; c.psi = 0; c.halfLength = 0; c.halfWidth = 0;
+      if (kind !== 'pedestrian') c.deadUntil = -Infinity;
+    }
+  }
+
+  /** Crea o mueve un vehículo de tráfico como caja orientada (no como círculo). */
+  setVehicleBox(id: number, x: number, y: number, halfLength: number, halfWidth: number, psi: number, velocityX = 0, velocityY = 0): void {
+    if (![x, y, halfLength, halfWidth, psi, velocityX, velocityY].every(Number.isFinite) || halfLength <= 0 || halfWidth <= 0) {
+      throw new Error('Geometría o velocidad no válida para el vehículo de tráfico');
+    }
+    let c = this.circles.get(id);
+    if (!c) {
+      c = { id, x, y, r: 0, kind: 'vehicle', velocityX, velocityY, restitution: 0.1, friction: 0.35,
+        shape: 'box', psi, halfLength, halfWidth, deadUntil: -Infinity };
+      this.circles.set(id, c);
+    } else {
+      c.x = x; c.y = y; c.r = 0; c.kind = 'vehicle';
+      c.velocityX = velocityX; c.velocityY = velocityY;
+      c.restitution = 0.1; c.friction = 0.35;
+      c.shape = 'box'; c.psi = psi; c.halfLength = halfLength; c.halfWidth = halfWidth; c.deadUntil = -Infinity;
     }
   }
 
@@ -220,29 +276,35 @@ export class CollisionWorld {
     for (let k = 0; k < this.count; k++) {
       const rx = (this.cx[k] as number) - px;
       const ry = (this.cy[k] as number) - py;
-      const vn = (vx - w * ry) * (this.nx[k] as number) + (vy + w * rx) * (this.ny[k] as number);
-      this.approach[k] = Math.max(0, -vn);
       const o0 = this.owner[k] as number;
-      // Objetivo de rebote fijado UNA vez con la velocidad previa (si se recalculara, las iteraciones siguientes lo cancelarían)
-      this.bounce[k] = o0 >= 0 && this.approach[k]! > 1 ? MATERIALS[(this.polys[o0] as Poly).kind].restitution * this.approach[k]! : 0;
+      const circle = o0 < 0 ? this.circles.get(-1 - o0) : undefined;
+      const vn = (vx - (circle?.velocityX ?? 0) - w * ry) * (this.nx[k] as number) + (vy - (circle?.velocityY ?? 0) + w * rx) * (this.ny[k] as number);
+      this.approach[k] = Math.max(0, -vn);
+      // Objetivo de rebote fijado UNA vez con la velocidad relativa previa.
+      this.bounce[k] = o0 >= 0
+        ? (this.approach[k]! > 1 ? MATERIALS[(this.polys[o0] as Poly).kind].restitution * this.approach[k]! : 0)
+        : circle?.kind === 'vehicle' ? circle.restitution * this.approach[k]! : 0;
       this.accN[k] = 0;
       this.accT[k] = 0;
     }
 
-    // Impulsos secuenciales con acumulación (6 iteraciones)
+    // Impulsos secuenciales con acumulación (16 iteraciones)
     for (let iter = 0; iter < SOLVER_ITERATIONS; iter++) {
       for (let k = 0; k < this.count; k++) {
         const o = this.owner[k] as number;
-        if (o < 0 && iter > 0) continue; // peatón: un único intercambio de momento (inelástico)
-        const mat = o >= 0 ? MATERIALS[(this.polys[o] as Poly).kind] : { restitution: 0.1, friction: 0.4 };
-        const invMass = o >= 0 ? 1 / m : 1 / m + 1 / PEDESTRIAN_MASS;
+        const circle = o < 0 ? this.circles.get(-1 - o) : undefined;
+        if (o < 0 && circle?.kind === 'pedestrian' && iter > 0) continue; // peatón: un único intercambio de momento
+        const mat = o >= 0 ? MATERIALS[(this.polys[o] as Poly).kind] : { restitution: circle?.restitution ?? 0, friction: circle?.friction ?? 0 };
+        // El vehículo del tráfico es cinemático: solo se integra el coche del jugador.
+        // Para peatones se conserva la masa efectiva histórica de 75 kg.
+        const invMass = o >= 0 || circle?.kind === 'vehicle' ? 1 / m : 1 / m + 1 / PEDESTRIAN_MASS;
         const nxk = this.nx[k] as number;
         const nyk = this.ny[k] as number;
         const rx = (this.cx[k] as number) - px;
         const ry = (this.cy[k] as number) - py;
         const rxn = rx * nyk - ry * nxk;
         const kN = invMass + (rxn * rxn) / inertia;
-        const vn = (vx - w * ry) * nxk + (vy + w * rx) * nyk;
+        const vn = (vx - (circle?.velocityX ?? 0) - w * ry) * nxk + (vy - (circle?.velocityY ?? 0) + w * rx) * nyk;
         let dj = (this.bounce[k]! - vn) / kN;
         const old = this.accN[k] as number;
         this.accN[k] = Math.max(0, old + dj);
@@ -251,13 +313,13 @@ export class CollisionWorld {
         vy += dj * nyk * (1 / m);
         w += (dj * rxn) / inertia;
 
-        if (o < 0) continue;
+        if (o < 0 && circle?.kind === 'pedestrian') continue;
         // Rozamiento de Coulomb en la tangente
         const tx = -nyk;
         const ty = nxk;
         const rxt = rx * ty - ry * tx;
         const kT = invMass + (rxt * rxt) / inertia;
-        const vt = (vx - w * ry) * tx + (vy + w * rx) * ty;
+        const vt = (vx - (circle?.velocityX ?? 0) - w * ry) * tx + (vy - (circle?.velocityY ?? 0) + w * rx) * ty;
         let djt = -vt / kT;
         const maxF = mat.friction * (this.accN[k] as number);
         const oldT = this.accT[k] as number;
@@ -273,7 +335,8 @@ export class CollisionWorld {
     let pushX = 0;
     let pushY = 0;
     for (let k = 0; k < this.count; k++) {
-      if ((this.owner[k] as number) < 0) continue; // a un peatón no se le empuja fuera: se desactiva tras el atropello
+      const owner = this.owner[k] as number;
+      if (owner < 0 && this.circles.get(-1 - owner)?.kind === 'pedestrian') continue; // el sistema de peatones gestiona el atropello
       const remaining = (this.depth[k] as number) - (pushX * (this.nx[k] as number) + pushY * (this.ny[k] as number));
       const corr = Math.max(0, remaining - POSITION_SLOP) * POSITION_BETA;
       pushX += corr * (this.nx[k] as number);
@@ -294,11 +357,13 @@ export class CollisionWorld {
       const key = o >= 0 ? id : -1_000_000 - id;
       const speed = this.approach[k] as number;
       const last = this.lastContact.get(key);
-      const minSpeed = o >= 0 ? EVENT_MIN_SPEED : PEDESTRIAN_EVENT_MIN_SPEED;
+      const circle = o < 0 ? this.circles.get(id) : undefined;
+      const pedestrian = o < 0 && circle?.kind === 'pedestrian';
+      const minSpeed = pedestrian ? PEDESTRIAN_EVENT_MIN_SPEED : EVENT_MIN_SPEED;
       if (speed >= minSpeed && (last === undefined || t - last > EVENT_REARM_SECONDS)) {
         events.push({
-          type: o >= 0 ? 'COLLISION' : 'PEDESTRIAN_HIT',
-          kind: o >= 0 ? (this.polys[o] as Poly).kind : 'pedestrian',
+          type: pedestrian ? 'PEDESTRIAN_HIT' : 'COLLISION',
+          kind: o >= 0 ? (this.polys[o] as Poly).kind : pedestrian ? 'pedestrian' : 'vehicle',
           obstacleId: id,
           speed,
           x: this.cx[k] as number,
@@ -306,10 +371,7 @@ export class CollisionWorld {
           t,
         });
       }
-      if (o < 0) {
-        const c = this.circles.get(id);
-        if (c !== undefined) c.deadUntil = t + PEDESTRIAN_DEAD_SECONDS;
-      }
+      if (pedestrian && circle) circle.deadUntil = t + PEDESTRIAN_DEAD_SECONDS;
       this.lastContact.set(key, t);
     }
     return this.count;
@@ -344,8 +406,36 @@ export class CollisionWorld {
     }
     for (const c of this.circles.values()) {
       if (t < c.deadUntil) continue;
+      if (c.shape === 'box') {
+        const boxEx = c.halfLength * Math.abs(Math.cos(c.psi)) + c.halfWidth * Math.abs(Math.sin(c.psi));
+        const boxEy = c.halfLength * Math.abs(Math.sin(c.psi)) + c.halfWidth * Math.abs(Math.cos(c.psi));
+        if (c.x + boxEx < minX || c.x - boxEx > maxX || c.y + boxEy < minY || c.y - boxEy > maxY) continue;
+        const bc = Math.cos(c.psi), bs = Math.sin(c.psi);
+        const dx = ccx - c.x, dy = ccy - c.y;
+        const axes: readonly [number, number][] = [[cp, sp], [-sp, cp], [bc, bs], [-bs, bc]];
+        let minOverlap = Infinity, nxw = 0, nyw = 0, playerRadius = 0, boxRadius = 0;
+        for (const [ax, ay] of axes) {
+          const rp = hl * Math.abs(ax * cp + ay * sp) + hw * Math.abs(-ax * sp + ay * cp);
+          const rb = c.halfLength * Math.abs(ax * bc + ay * bs) + c.halfWidth * Math.abs(-ax * bs + ay * bc);
+          const signed = dx * ax + dy * ay;
+          const overlap = rp + rb - Math.abs(signed);
+          if (overlap <= 0) { minOverlap = -1; break; }
+          if (overlap < minOverlap) {
+            minOverlap = overlap;
+            const sign = Math.abs(signed) > 1e-9 ? Math.sign(signed) : 1;
+            nxw = ax * sign; nyw = ay * sign;
+            playerRadius = rp; boxRadius = rb;
+          }
+        }
+        if (minOverlap < 0 || !Number.isFinite(minOverlap)) continue;
+        // Punto medio entre las caras de soporte en contacto; permite un momento de guiñada realista.
+        const pax = ccx - nxw * playerRadius, pay = ccy - nyw * playerRadius;
+        const pbx = c.x + nxw * boxRadius, pby = c.y + nyw * boxRadius;
+        this.addContact((pax + pbx) * 0.5, (pay + pby) * 0.5, nxw, nyw, minOverlap, -1 - c.id);
+        continue;
+      }
       if (c.x + c.r < minX || c.x - c.r > maxX || c.y + c.r < minY || c.y - c.r > maxY) continue;
-      // Punto del OBB más cercano al centro del círculo
+      // Punto del OBB del jugador más cercano al centro del círculo (peatón).
       const dx = c.x - ccx;
       const dy = c.y - ccy;
       const lx = dx * cp + dy * sp;

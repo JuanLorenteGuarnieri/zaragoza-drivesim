@@ -5,7 +5,9 @@ import { signalState } from './traffic.ts';
 import { CityDrive } from './drive.ts';
 import { drawMinimap } from './minimap.ts';
 import { createCockpit } from './cockpit.ts';
-import { build, canvasTexture, carBody, carGlass, carWheels, lamps, person, type Sector } from './world.ts';
+import { Crowd, Fleet, Labels } from './models.ts';
+import { createAudio } from './audio.ts';
+import { build, canvasTexture, lamps, type Sector } from './world.ts';
 import { heightFn, sectorKeys, type TerrainGrid } from './geo.ts';
 
 function dispose(g: THREE.Object3D): void {
@@ -35,46 +37,47 @@ export function startCity(host: HTMLElement, status: (s: string) => void, hud: (
   sun.position.set(1, 2, 1);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8d9b78 }));
   ground.position.y = -40; // fondo bajo el relieve
-  const pool = (g: THREE.BufferGeometry, n: number): THREE.InstancedMesh => {
-    const i = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial(), n);
-    i.frustumCulled = false;
-    i.count = 0;
-    scene.add(i);
-    return i;
+  const cars = new Fleet(80), own = new Fleet(1), crowd = new Crowd(100), labels = new Labels();
+  const signal = { left: false, right: false };
+  let showLabels = true;
+  scene.add(cars.group, crowd.group, labels.group, own.group);
+  own.group.visible = false;
+  let chase = false, armed = false, mode = 0;
+  const audio = createAudio();
+  const day = scene.background;
+  const mat = new THREE.Matrix4();
+  const sky = new THREE.HemisphereLight(0xffffff, 0x555555, 1.4);
+  const head = new THREE.SpotLight(0xfff2d0, 0, 80, 0.6, 0.5, 1);
+  scene.add(sun, sky, head, head.target, ground);
+  /** F8: día, niebla, noche. */
+  const weather = (): void => {
+    mode = (mode + 1) % 3;
+    const [bg, near, far, s, h, beam] = ([[0xcfe3f3, 350, 1800, 1.6, 1.4, 0], [0xb9bfc4, 10, 150, 0.4, 1.3, 15], [0x070b16, 20, 350, 0.08, 0.25, 60]] as const)[mode]!;
+    scene.background = mode ? new THREE.Color(bg) : day;
+    scene.fog = new THREE.Fog(bg, near, far);
+    sun.intensity = s; sky.intensity = h; head.intensity = beam;
   };
-  const cars = pool(carBody(), 25), glass = pool(carGlass(), 25), wheels = pool(carWheels(), 25), peds = pool(person(), 35);
-  const own = new THREE.Group();
-  for (const [geo, c] of [[carBody(), 0xb8202a], [carGlass(), 0x223344], [carWheels(), 0x15161a]] as const) own.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c })));
-  own.visible = false;
-  let chase = false;
-  const mat = new THREE.Matrix4(), color = new THREE.Color();
-  const put = (mesh: THREE.InstancedMesh, list: { x: number; y: number; psi?: number }[], y: number, tint: (i: number) => number): void => {
-    mesh.count = Math.min(list.length, mesh.instanceMatrix.count);
-    for (let i = 0; i < mesh.count; i++) {
-      const o = list[i]!;
-      mesh.setMatrixAt(i, mat.makeRotationY(o.psi ?? 0).setPosition(o.x, y + drive.heightAt(o.x, o.y), -o.y));
-      mesh.setColorAt(i, color.set(tint(i)));
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  };
-  scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x555555, 1.4), ground);
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3000);
   const cockpit = createCockpit(camera);
-  scene.add(camera, own);
+  scene.add(camera);
   camera.rotation.order = 'YXZ';
   camera.position.set(3526, 120, 1632); // paseo de la Independencia
 
   const keys = new Set<string>(), loaded = new Map<string, THREE.Group>(), abort = new AbortController();
   const down = (e: KeyboardEvent): void => { keys.add(e.code);
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    audio.start();
     if (e.repeat) return;
+    if (e.code === 'F8') { e.preventDefault(); weather(); }
     if (e.code === 'F4') { e.preventDefault(); chase = !chase; }
     if (e.code === 'F2') { e.preventDefault(); drive.traffic.toggleExam(); }
     const c = drive.car.chassis;
     if (e.code === 'Backspace') { e.preventDefault(); drive.spawn(c.x, c.y); }
-    if (e.code === 'Tab') { e.preventDefault(); driving = !driving; camera.position.y = driving ? 1.25 : 60; camera.rotation.x = driving ? 0 : -0.4; }
+    if (e.code === 'Tab') { e.preventDefault(); driving = !driving; camera.rotation.z = 0; camera.position.y = driving ? 1.25 : 60; camera.rotation.x = driving ? 0 : -0.4; }
+    if (e.code === 'KeyV') showLabels = !showLabels;
     if (!driving) return;
+    if (e.code === 'KeyZ') { signal.left = !signal.left; signal.right = false; }
+    if (e.code === 'KeyX') { signal.right = !signal.right; signal.left = false; }
     const a = actionForCode(e.code);
     if (a?.type === 'gear') drive.shift(a.gear);
     else if (a?.type === 'gearUp' || a?.type === 'gearDown') drive.shift(drive.driver.gear + (a.type === 'gearUp' ? 1 : -1));
@@ -126,26 +129,43 @@ export function startCity(host: HTMLElement, status: (s: string) => void, hud: (
           const state = signalState(t.t, axis ? Math.PI / 2 : 0);
           lamps[axis]!.forEach((m, k) => m.color.set(['red', 'amber', 'green'][k] === state ? [0xff2a1a, 0xffb000, 0x22ff55][k]! : 0x2a2a2a));
         }
-        put(cars, t.agents, 0, (i) => [0x2255cc, 0xd8d8d8, 0x8d1f1f, 0x2b2b2b, 0xe0b020, 0x2f6b4f][i % 6]!);
-        put(glass, t.agents, 0, () => 0x223344);
-        put(wheels, t.agents, 0, () => 0x15161a);
-        put(peds, t.peds, 0, (i) => [0x304a7a, 0x7a3030, 0x2f5d3a, 0x55504a][i % 4]!);
+        const blink = t.t % 0.8 < 0.4, at = (x: number, y: number, psi: number): THREE.Matrix4 => mat.makeRotationY(psi).setPosition(x, height(x, y), -y);
+        const near = (o: { x: number; y: number }): boolean => showLabels && Math.hypot(o.x - c.x, o.y - c.y) < 45;
+        t.agents.forEach((a, i) => {
+          cars.set(i, at(a.x, a.y, a.psi), [0x2255cc, 0xd8d8d8, 0x8d1f1f, 0x2b2b2b, 0xe0b020, 0x2f6b4f][a.id % 6]!, { brake: a.brake, left: a.turn > 0, right: a.turn < 0 }, blink);
+          if (near(a)) labels.add(a.turn > 0 ? '← gira izquierda' : a.turn < 0 ? 'gira derecha →' : a.v < 0.3 ? 'detenido' : a.brake ? 'frenando' : '↑ sigue recto', a.x, height(a.x, a.y) + 2.3, -a.y);
+        });
+        cars.commit(t.agents.length);
+        t.peds.forEach((p, i) => {
+          const seed = [...p.id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % 997;
+          crowd.set(i, at(p.x, p.y, p.psi), seed, t.t * 7 + seed, p.walking, p.waiting ? Math.sin(t.t * 2 + seed) * 1.1 : 0);
+          if (near(p)) labels.add(p.waiting ? 'espera y mira' : p.id[0] === 'w' ? 'pasea' : 'cruzando', p.x, height(p.x, p.y) + 2.2, -p.y);
+        });
+        crowd.commit(t.peds.length);
+        labels.end();
         // cabeceo según la pendiente
         const fx = Math.cos(c.psi), fy = Math.sin(c.psi), z = height(c.x, c.y);
         const pitch = Math.atan((height(c.x + 2 * fx, c.y + 2 * fy) - height(c.x - 2 * fx, c.y - 2 * fy)) / 4);
         const held = [...keys].map((k) => actionForCode(k)?.type);
         const look = held.includes('lookLeft') ? 0.9 : held.includes('lookRight') ? -0.9 : 0;
-        own.visible = chase;
+        own.group.visible = chase;
         cockpit.group.visible = !chase;
-        own.position.set(c.x, z, -c.y);
-        own.rotation.set(0, c.psi, pitch, 'YZX');
+        own.set(0, mat.makeRotationFromEuler(new THREE.Euler(0, c.psi, pitch, 'YZX')).setPosition(c.x, z, -c.y), 0xb8202a, { brake: held.includes('brake'), ...signal }, blink);
+        own.commit(1);
         if (chase) {
           camera.position.set(c.x - 8 * Math.cos(c.psi + look), z + 3.2, -(c.y - 8 * Math.sin(c.psi + look)));
           camera.rotation.set(-0.2, c.psi - Math.PI / 2 + look, 0);
+          camera.rotation.z = 0;
         } else {
           camera.position.set(c.x - fy * 0.35, z + 1.25, -(c.y + fx * 0.35));
-          camera.rotation.set(pitch - 0.05, c.psi - Math.PI / 2 + look, 0);
+          camera.rotation.set(pitch + c.pitch - 0.05, c.psi - Math.PI / 2 + look, -c.roll);
         }
+        head.position.set(c.x + 1.9 * fx, z + 0.7, -(c.y + 1.9 * fy));
+        head.target.position.set(c.x + 20 * fx, z, -(c.y + 20 * fy));
+        const steer = drive.driver.steerAngle; // intermitentes con retorno automático
+        if ((signal.left || signal.right) && Math.abs(steer) > 0.12) armed = true;
+        else if (armed && Math.abs(steer) < 0.03) { signal.left = signal.right = armed = false; }
+        audio.update(drive.car.engine.rpm, drive.car.engine.state.running, held.includes('throttle'), Math.abs(c.u) * 3.6, held.includes('horn'), (signal.left || signal.right) && blink);
         cockpit.update(drive.driver.steerAngle, Math.abs(c.u) * 3.6, drive.driver.gear, drive.car.engine.rpm);
         if (now - hudAt > 100) { hudAt = now; hud(drive.hud()); drawMinimap(mapContext, drive); }
       }
@@ -164,7 +184,7 @@ export function startCity(host: HTMLElement, status: (s: string) => void, hud: (
       camera.updateProjectionMatrix();
     }
     stream();
-    if (!driving) { cockpit.group.visible = false; own.visible = false; }
+    if (!driving) { cockpit.group.visible = false; own.group.visible = false; }
     else if (drive.spawned && !chase) {
       const c = drive.car.chassis;
       cockpit.renderMirrors(renderer, scene, c.x, drive.heightAt(c.x, c.y) + 1.3, -c.y, c.psi);
@@ -178,6 +198,7 @@ export function startCity(host: HTMLElement, status: (s: string) => void, hud: (
     abort.abort();
     removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);
     cockpit.dispose();
+    audio.dispose();
     dispose(scene);
     renderer.dispose();
     renderer.domElement.remove();

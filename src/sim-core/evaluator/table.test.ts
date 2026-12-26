@@ -40,7 +40,7 @@ describe('tabla de criterios dgt-2026-12 (catálogo de la guía: 82 claves, 322 
   it('solo son «confirmed» las clasificaciones que coinciden con el documento oficial del proyecto (§3)', () => {
     const confirmed = DGT_2026_12.rules.filter((x) => x.status === 'confirmed').map((x) => `${x.examKey}:${x.severity}:${x.id}`).sort();
     expect(confirmed).toEqual(
-      ['4.5:L:4.5-L1', '4.5:D:4.5-D1', '4.5:E:4.5-E3', '11.3:E:11.3-E1', '11.5.2:L:11.5.2-L1', '11.5.2:E:11.5.2-E1', '11.5.2:D:11.5.2-D1', '7.3:E:7.3-E1', '15.1.1:E:15.1.1-E1', '15.2:E:15.2-E1', '15.2:L:15.2-L1', '15.1.2:E:15.1.2-E1', '15.1.4:E:15.1.4-E1'].sort(),
+      ['4.5:L:4.5-L1', '4.5:D:4.5-D1', '4.5:E:4.5-E3', '11.3:E:11.3-E1', '11.5.2:L:11.5.2-L1', '11.5.2:E:11.5.2-E1', '11.5.2:D:11.5.2-D1', '13.1.5:L:13.1.5-L4', '13.2.1:L:13.2.1-L2', '13.2.2:L:13.2.2-L1', '7.3:E:7.3-E1', '15.1.1:E:15.1.1-E1', '15.2:E:15.2-E1', '15.2:L:15.2-L1', '15.1.2:E:15.1.2-E1', '15.1.4:E:15.1.4-E1'].sort(),
     );
   });
 
@@ -100,12 +100,13 @@ describe('tabla de criterios dgt-2026-12 (catálogo de la guía: 82 claves, 322 
     expect(c).toEqual({ detected: 120, 'event-driven': 8, 'not-applicable': 26, unsupported: 168 });
   });
 
-  it('transcripción parcial: la fuente es la guía de terceros (2019) y no hay huella del PDF oficial', () => {
+  it('huella del PDF oficial presente y transcripción parcial (falta cotejar el resto)', () => {
     expect(DGT_2026_12.source.transcription).toBe('partial');
-    expect(DGT_2026_12.source.documentVersion).toMatch(/2019/);
-    expect(DGT_2026_12.source.publisher).toMatch(/misfaltasdeconducir/);
-    expect(DGT_2026_12.source.sha256).toBeNull();
-    expect(validateRuleTable(DGT_2026_12).warnings.some((w) => w.includes('S-12'))).toBe(true);
+    expect(DGT_2026_12.source.documentVersion).toMatch(/diciembre de 2026/);
+    expect(DGT_2026_12.source.publisher).toMatch(/Dirección General de Tráfico/);
+    expect(DGT_2026_12.source.sha256).toBe('d989b9824459c1975999edca5017a9948841c8c02d2ddc8bc04a7fc54ec60dba');
+    expect(DGT_2026_12.source.url).toMatch(/dgt\.es/);
+    expect(validateRuleTable(DGT_2026_12).warnings.some((w) => w.includes('S-12'))).toBe(false);
   });
 
   it('rechaza ids duplicados, el grupo 10, gravedades inválidas, estados y coberturas inválidos y faltas sin motivo', () => {

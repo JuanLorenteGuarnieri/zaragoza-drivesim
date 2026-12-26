@@ -1,19 +1,70 @@
-name: Generar mapa de Zaragoza
-on: workflow_dispatch
+name: Regenerar y validar la ciudad de Zaragoza
+
+on:
+  workflow_dispatch:
+
 permissions:
   contents: write
+
+concurrency:
+  group: zaragoza-city-data
+  cancel-in-progress: false
+
 jobs:
   city:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: node scripts/geo/build-city.mjs
-      - run: |
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git add public/city
-          git diff --cached --quiet || git commit -m "data: mapa OSM de Zaragoza"
-          git push
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-geo.txt
+
+      - name: Instalar dependencias GIS
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-geo.txt
+
+      - name: Probar el integrador municipal
+        run: npm run test:geo
+
+      - name: Descargar y construir OSM de Zaragoza
+        run: node scripts/geo/build-city.mjs
+
+      - name: Enriquecer relieve IGN y alturas del Catastro
+        run: |
+          node scripts/geo/repair-building-rings.mjs --apply
+          python scripts/geo/enrich.py
+
+      - name: Reparar y validar geometrías
+        run: |
+          python scripts/geo/repair-geometries.py --apply
+          node scripts/geo/refresh-city-manifest.mjs
+
+      - name: Descargar inventarios municipales (WFS)
+        run: node scripts/geo/fetch-municipal-layers.mjs
+
+      - name: Integrar árboles y paradas municipales
+        run: |
+          python scripts/geo/integrate-municipal-layers.py
+          node scripts/geo/refresh-city-manifest.mjs
+
+      - name: Validación estricta antes de publicar
+        run: node scripts/geo/validate-city-data.mjs --strict
+
+      - name: Publicar los datos regenerados
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add public/city data/sources/zaragoza
+          if git diff --cached --quiet; then
+            echo 'Los datos ya están actualizados; no hay cambios que publicar.'
+          else
+            git commit -m "data: regenerar ciudad y capas municipales de Zaragoza"
+            git push
+          fi

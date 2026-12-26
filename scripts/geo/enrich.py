@@ -3,7 +3,7 @@
   python scripts/geo/enrich.py                     descarga y procesa
   python scripts/geo/enrich.py --mdt f.asc --catastro f.zip   con ficheros bajados a mano
 """
-import argparse, glob, io, json, math, re, urllib.request, zipfile
+import argparse, glob, hashlib, io, json, math, re, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 
 CITY = 'public/city'
@@ -85,3 +85,21 @@ for path in glob.glob(f'{CITY}/*_*.json'):
         if floors: b['h'] = max(floors) * 3; b.pop('estimated', None); b['src'] = 'catastro'; done += 1
     json.dump(d, open(path, 'w', encoding='utf-8'), separators=(',', ':'))
 print(f'alturas del Catastro aplicadas a {done} edificios')
+
+# Catastro modifica los JSON. Mantener el manifiesto sincronizado es obligatorio:
+# la aplicación y el validador usan bytes/SHA-256 para saber qué sector se ha publicado.
+totals = {'buildings': 0, 'roads': 0, 'points': 0, 'areas': 0}
+for entry in man['sectors']:
+    path = f"{CITY}/{entry['key']}.json"
+    with open(path, 'rb') as fh:
+        raw = fh.read()
+    data = json.loads(raw)
+    for layer in totals:
+        totals[layer] += len(data.get(layer, []))
+    entry['bytes'] = len(raw)
+    entry['sha256'] = hashlib.sha256(raw).hexdigest()
+man['totals'] = totals
+with open(f'{CITY}/manifest.json', 'w', encoding='utf-8') as fh:
+    json.dump(man, fh, separators=(',', ':'))
+    fh.write('\n')
+print('manifiesto sincronizado:', totals)
