@@ -1,51 +1,24 @@
 import { Polyline } from './geometry.ts';
-import type { ConnRef, Conflict, LocateResult, RoadNetwork } from './network.ts';
+import type { ConnRef, Conflict, FlashingFn, LocateResult, RoadNetwork } from './network.ts';
+import { LaneRules } from './rules-ext.ts';
+import type { Emit, Pedestrian, RuleEvent, RuleEventType, VehicleState } from './rules-types.ts';
 import type { SignalColor, SignalSystem } from './signal.ts';
 import type { ControlData } from './types.ts';
 
+export * from './rules-types.ts';
+
 /**
- * Motor de reglas de circulación v1 (Fase 3). Observa el movimiento de uno o varios vehículos sobre la red y produce EVENTOS observables
+ * Motor de reglas de circulación (Fase 3 + 3b). Observa el movimiento de uno o varios vehículos sobre la red y produce EVENTOS observables
  * con su evidencia; NO decide la gravedad ni la categoría (eso es del evaluador DGT, Fase 5, que consumirá estos eventos): el mismo motor
  * servirá a los vehículos autónomos (Fase 4). Sin estado de red: solo el estado por vehículo.
  *
- * Qué cubre: límite de velocidad en vigor (R-301, zona 30, límite de la vía), línea de detención con semáforo en rojo o STOP sin parada,
- * ceda/prioridad por conflicto con otros vehículos seguidos (jerarquía por control, giro a la izquierda y regla de la derecha), sentido
- * contrario (y contrario en glorieta) y peatones en el paso. Qué NO cubre todavía (docs/modules/rule-engine.md): adelantamientos, cambios de
- * carril, distancias de seguridad, estacionamiento, ámbar con distancia de frenado, señales distintas de las del catálogo v1.
+ * Fase 3: límite de velocidad en vigor, línea de detención con semáforo en rojo o STOP sin parada, ceda/prioridad por conflicto con otros
+ * vehículos seguidos, sentido contrario y peatones en el paso.
+ * Fase 3b (ADR-0013): ámbar con distancia de frenado y ámbar intermitente (aquí); y en `rules-ext.ts` líneas continuas, mantenimiento del
+ * carril, cambios de carril, adelantamientos, distancia de seguridad, intermitentes, intersección bloqueada, paradas y estacionamiento,
+ * carriles reservados, señales de prohibición/obligación y flechas; peatones que esperan y ciclistas (aquí).
+ * Qué NO cubre: ver docs/modules/rule-engine.md («Qué NO hace todavía»).
  */
-export type RuleEventType = 'SPEED_EXCESS' | 'RED_LIGHT' | 'STOP_NOT_STOPPED' | 'YIELD_FAILED' | 'WRONG_WAY' | 'ROUNDABOUT_WRONG_WAY' | 'PEDESTRIAN_PRIORITY';
-
-export interface RuleEvent {
-  readonly type: RuleEventType;
-  readonly vehicleId: string;
-  readonly t: number;
-  readonly x: number;
-  readonly y: number;
-  readonly laneId: string | null;
-  readonly connectionId?: string;
-  /** Observables que justifican el evento (los números en las unidades indicadas por su nombre). */
-  readonly evidence: Readonly<Record<string, number | string>>;
-}
-
-export interface VehicleState {
-  readonly x: number;
-  readonly y: number;
-  /** Rumbo (rad). */
-  readonly psi: number;
-  /** Velocidad longitudinal (m/s, ≥ 0 hacia delante). */
-  readonly speed: number;
-  /**
-   * Ids de los movimientos (conexiones) que va a seguir, si se conocen (la IA del tráfico los conoce). Sin intención, el motor es
-   * CONSERVADOR: un vehículo en un carril se considera amenaza para todos los movimientos que salen de él.
-   */
-  readonly intent?: readonly string[];
-}
-
-export interface Pedestrian {
-  readonly id: string;
-  readonly x: number;
-  readonly y: number;
-}
 
 /** Lo que el vehículo «ve»: para el HUD, la IA del tráfico y el evaluador. */
 export interface RoadContext {
@@ -76,6 +49,15 @@ export const RULE_CONSTANTS = {
   wrongWayHoldSeconds: 0.7,
   /** Distancia (m) al eje del paso de peatones por debajo de la cual se considera que el vehículo está en él. */
   crossingReach: 1.5,
+  /**
+   * 🟡 Ámbar: «podía detenerse» si la distancia a la línea al empezar el ámbar era ≥ v·t_reacción + v²/(2·a). Se usa la convención de cálculo
+   * del ámbar del ITE (1,0 s de percepción-reacción, 3,05 m/s²): es una pauta de diseño, no la norma. El RGC obliga a detenerse salvo que
+   * hacerlo suponga peligro; este criterio cinemático es una aproximación a contrastar con el criterio DGT.
+   */
+  amberReactionSeconds: 1,
+  amberDecel: 3.05,
+  /** Peatón/ciclista que espera: distancia máxima (m) al borde del paso para considerar que quiere cruzar. */
+  waitingReach: 2.5,
 } as const;
 
 interface PendingStop {
@@ -86,6 +68,8 @@ interface PendingStop {
   readonly minSpeed: number;
   /** Color de cada grupo semafórico de los movimientos de salida en el instante de cruzar la línea. */
   readonly colors: ReadonlyMap<string, SignalColor>;
+  /** Distancia a la línea y velocidad al EMPEZAR el ámbar de cada grupo (para juzgar si se podía parar). */
+  readonly amberOnset: ReadonlyMap<string, { distance: number; speed: number }>;
 }
 
 interface VState {
@@ -105,12 +89,15 @@ interface VState {
   pending: PendingStop | null;
   checkedConnection: string | null;
   lastCrossingEvent: Map<string, number>;
+  amberOnset: Map<string, { distance: number; speed: number }>;
 }
 
 export class RuleEngine {
   private readonly vehicles = new Map<string, VState>();
   private pedestrians: readonly Pedestrian[] = [];
   private readonly crossingLines = new Map<string, Polyline>();
+  private readonly lanes: LaneRules;
+  private readonly flashing: FlashingFn;
 
   readonly network: RoadNetwork;
   readonly signals: SignalSystem;
@@ -119,6 +106,8 @@ export class RuleEngine {
     this.network = network;
     this.signals = signals;
     for (const c of network.data.crossings) this.crossingLines.set(c.id, new Polyline(c.geometry));
+    this.lanes = new LaneRules(network);
+    this.flashing = (c) => c.data.control.kind === 'signal' && signals.isFlashing(c.data.control.group);
   }
 
   setPedestrians(list: readonly Pedestrian[]): void {
@@ -127,6 +116,7 @@ export class RuleEngine {
 
   forget(id: string): void {
     this.vehicles.delete(id);
+    this.lanes.forget(id);
   }
 
   /** Contexto de un vehículo sin registrarlo ni producir eventos (consulta pura para HUD o IA). */
@@ -163,7 +153,7 @@ export class RuleEngine {
     const events: RuleEvent[] = [];
     let st = this.vehicles.get(id);
     const loc = this.network.locate(state.x, state.y, state.psi);
-    const emit = (type: RuleEventType, evidence: Record<string, number | string>, connectionId?: string): void => {
+    const emit: Emit = (type: RuleEventType, evidence: Record<string, number | string>, connectionId?: string): void => {
       events.push({ type, vehicleId: id, t, x: state.x, y: state.y, laneId: loc?.kind === 'lane' ? loc.id : null, ...(connectionId !== undefined ? { connectionId } : {}), evidence });
     };
     if (st === undefined) {
@@ -183,6 +173,7 @@ export class RuleEngine {
         pending: null,
         checkedConnection: null,
         lastCrossingEvent: new Map(),
+        amberOnset: new Map(),
       };
       this.vehicles.set(id, st);
     }
@@ -213,8 +204,11 @@ export class RuleEngine {
       st.speedLevel = 0;
     }
 
+    // ---- Fase 3b: carril, líneas, adelantamientos, señales, paradas… (antes del sentido contrario: un adelantamiento no es circular al revés)
+    const ext = this.lanes.update(id, t, state, loc, this.vehicles, this.pedestrians, emit);
+
     // ---- sentido contrario
-    if (loc !== null && loc.kind === 'lane' && loc.headingDiff > RULE_CONSTANTS.wrongWayHeading && state.speed > 1.5) {
+    if (loc !== null && loc.kind === 'lane' && loc.headingDiff > RULE_CONSTANTS.wrongWayHeading && state.speed > 1.5 && !ext.invading) {
       if (st.wrongSince === null) st.wrongSince = t;
       if (!st.wrongEmitted && t - st.wrongSince >= RULE_CONSTANTS.wrongWayHoldSeconds) {
         st.wrongEmitted = true;
@@ -247,7 +241,7 @@ export class RuleEngine {
     return { context: ctx, events };
   }
 
-  private stopLogic(st: VState, loc: LocateResult | null, prev: LocateResult | null, t: number, state: VehicleState, emit: (type: RuleEventType, e: Record<string, number | string>, c?: string) => void): void {
+  private stopLogic(st: VState, loc: LocateResult | null, prev: LocateResult | null, t: number, state: VehicleState, emit: Emit): void {
     const net = this.network;
     if (loc !== null && loc.kind === 'lane') {
       const outs = net.connectionsFrom(loc.id);
@@ -262,9 +256,17 @@ export class RuleEngine {
         st.minSpeedNearStop = Infinity;
         st.crossedLane = null;
         st.pending = null;
+        st.amberOnset.clear();
       }
       if (controlled.length > 0) {
         const stopS = (controlled[0] as ConnRef).stopS;
+        for (const c of controlled) {
+          const k = c.data.control;
+          if (k.kind !== 'signal') continue;
+          if (this.signals.stateOf(k.group, t) === 'amber' && !this.signals.isFlashing(k.group)) {
+            if (!st.amberOnset.has(k.group)) st.amberOnset.set(k.group, { distance: stopS - loc.s, speed: state.speed });
+          } else st.amberOnset.delete(k.group);
+        }
         if (loc.s >= stopS - RULE_CONSTANTS.stopWindow && loc.s <= stopS + 0.5) st.minSpeedNearStop = Math.min(st.minSpeedNearStop, state.speed);
         if (st.crossedLane !== loc.id && prev !== null && prev.kind === 'lane' && prev.id === loc.id && prev.s < stopS && loc.s >= stopS) this.crossStopLine(st, loc.id, stopS, t, state);
       }
@@ -280,14 +282,22 @@ export class RuleEngine {
   }
 
   /** Evalúa el control del movimiento elegido con lo observado al cruzar la línea de detención. */
-  private resolvePending(st: VState, c: ConnRef, emit: (type: RuleEventType, e: Record<string, number | string>, c?: string) => void): void {
+  private resolvePending(st: VState, c: ConnRef, emit: Emit): void {
     const pend = st.pending;
     if (pend === null) return;
     st.pending = null;
-    const k = c.data.control;
+    // con el semáforo en ámbar intermitente rige el control de respaldo del movimiento (por defecto, ninguno)
+    const k: ControlData = this.flashing(c) ? (c.data.flashingControl ?? { kind: 'none' }) : c.data.control;
     if (k.kind === 'signal') {
       const color = pend.colors.get(k.group) ?? 'red';
       if (color === 'red') emit('RED_LIGHT', { group: k.group, color, speedKmh: Math.round(pend.speed * 36) / 10 }, c.data.id);
+      else if (color === 'amber') {
+        const on = pend.amberOnset.get(k.group);
+        if (on !== undefined) {
+          const need = on.speed * RULE_CONSTANTS.amberReactionSeconds + (on.speed * on.speed) / (2 * RULE_CONSTANTS.amberDecel);
+          if (on.distance >= need) emit('AMBER_RUN', { group: k.group, distanceAtOnsetM: Math.round(on.distance * 10) / 10, stoppingDistanceM: Math.round(need * 10) / 10, speedAtOnsetKmh: Math.round(on.speed * 36) / 10, speedAtLineKmh: Math.round(pend.speed * 36) / 10 }, c.data.id);
+        }
+      }
     } else if (k.kind === 'stop') {
       if (pend.minSpeed > RULE_CONSTANTS.stoppedSpeed) emit('STOP_NOT_STOPPED', { minSpeedKmh: Math.round(pend.minSpeed * 36) / 10, speedAtLineKmh: Math.round(pend.speed * 36) / 10 }, c.data.id);
     }
@@ -297,20 +307,20 @@ export class RuleEngine {
     st.crossedLane = laneId;
     const colors = new Map<string, SignalColor>();
     for (const c of this.network.connectionsFrom(laneId)) if (c.data.control.kind === 'signal') colors.set(c.data.control.group, this.signals.stateOf(c.data.control.group, t));
-    st.pending = { laneId, stopS, t, speed: state.speed, minSpeed: st.minSpeedNearStop, colors };
+    st.pending = { laneId, stopS, t, speed: state.speed, minSpeed: st.minSpeedNearStop, colors, amberOnset: new Map(st.amberOnset) };
   }
 
   /** Al entrar en un movimiento: ¿hay otro vehículo con prioridad próximo al punto de conflicto? */
-  private checkYield(id: string, st: VState, loc: LocateResult, t: number, emit: (type: RuleEventType, e: Record<string, number | string>, c?: string) => void): void {
+  private checkYield(id: string, st: VState, loc: LocateResult, t: number, emit: Emit): void {
     const net = this.network;
     const c = net.connections.get(loc.id) as ConnRef;
     // un movimiento con semáforo en verde no cede salvo que sea permisivo
-    if (c.data.control.kind === 'signal' && c.data.permissive !== true) return;
+    if (c.data.control.kind === 'signal' && c.data.permissive !== true && !this.flashing(c)) return;
     for (const conflict of net.conflictsOf(c.data.id)) {
-      if (!net.mustYield(conflict)) continue;
+      if (!net.mustYield(conflict, this.flashing)) continue;
       const other = net.connections.get(conflict.b) as ConnRef;
       // un semáforo en verde del otro movimiento le da la preferencia aunque sea 'none'; uno en rojo no cuenta
-      if (other.data.control.kind === 'signal' && this.signals.stateOf(other.data.control.group, t) === 'red') continue;
+      if (other.data.control.kind === 'signal' && !this.flashing(other) && this.signals.stateOf(other.data.control.group, t) === 'red') continue;
       for (const [oid, ov] of this.vehicles) {
         if (oid === id || ov.loc === null) continue;
         if (ov.state.intent !== undefined && !ov.state.intent.includes(other.data.id)) continue; // sabemos que va por otro movimiento
@@ -362,21 +372,27 @@ export class RuleEngine {
     return best;
   }
 
-  private checkPedestrians(st: VState, state: VehicleState, t: number, emit: (type: RuleEventType, e: Record<string, number | string>, c?: string) => void): void {
+  private checkPedestrians(st: VState, state: VehicleState, t: number, emit: Emit): void {
     if (this.pedestrians.length === 0 || state.speed < 0.5) return;
     for (const [crId, line] of this.crossingLines) {
       const me = line.project(state.x, state.y);
       if (me.dist > RULE_CONSTANTS.crossingReach) continue;
-      const last = st.lastCrossingEvent.get(crId);
-      if (last !== undefined && t - last < 5) continue;
-      const width = (this.network.data.crossings.find((c) => c.id === crId) as { width: number }).width;
+      const crd = this.network.data.crossings.find((c) => c.id === crId) as { width: number; group?: string };
+      const width = crd.width;
       for (const p of this.pedestrians) {
         const pp = line.project(p.x, p.y);
-        if (pp.dist <= width / 2 + 0.5) {
-          st.lastCrossingEvent.set(crId, t);
-          emit('PEDESTRIAN_PRIORITY', { crossing: crId, pedestrian: p.id, speedKmh: Math.round(state.speed * 36) / 10, pedestrianDistance: Math.round(Math.hypot(p.x - state.x, p.y - state.y) * 10) / 10 });
-          return;
-        }
+        const waiting = p.state === 'waiting';
+        // un peatón que espera ante un semáforo peatonal que no está en verde no tiene derecho a cruzar: no se exige ceder
+        if (waiting && crd.group !== undefined && this.signals.stateOf(crd.group, t) !== 'green') continue;
+        const cyclist = p.kind === 'cyclist';
+        const type: RuleEventType | null = waiting ? (pp.dist <= width / 2 + RULE_CONSTANTS.waitingReach ? 'PEDESTRIAN_WAITING' : null) : pp.dist <= width / 2 + 0.5 ? (cyclist ? 'CYCLIST_PRIORITY' : 'PEDESTRIAN_PRIORITY') : null;
+        if (type === null) continue;
+        const key = `${crId}:${type}`;
+        const last = st.lastCrossingEvent.get(key);
+        if (last !== undefined && t - last < 5) continue;
+        st.lastCrossingEvent.set(key, t);
+        emit(type, { crossing: crId, pedestrian: p.id, kind: p.kind ?? 'pedestrian', speedKmh: Math.round(state.speed * 36) / 10, pedestrianDistance: Math.round(Math.hypot(p.x - state.x, p.y - state.y) * 10) / 10 });
+        return;
       }
     }
   }

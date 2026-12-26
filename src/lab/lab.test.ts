@@ -31,7 +31,8 @@ describe('teclas', () => {
     expect(actionForCode('ArrowUp')?.type).toBe('throttle');
     expect(actionForCode('ShiftLeft')?.type).toBe('clutch');
     expect(JSON.stringify(actionForCode('Digit3'))).toBe(JSON.stringify({ type: 'gear', gear: 3 }));
-    expect(actionForCode('KeyZ')).toBe(null);
+    expect(actionForCode('KeyZ')).toEqual({ type: 'indicator', side: 'left' });
+    expect(actionForCode('KeyP')).toBe(null);
   });
 
   it('convierte teclas mantenidas y deslizadores en controles', () => {
@@ -216,7 +217,7 @@ describe('LabSession · vehículo acoplado', () => {
     expect(h.collisions).toBe(1);
     expect(h.log.some((l) => l.text.includes('muro'))).toBe(true);
     const sum = s.summary();
-    expect(sum.version).toBe(4);
+    expect(sum.version).toBe(5);
     expect(sum.session.collisions).toBe(1);
     expect(sum.session.maxImpactKmh).toBeGreaterThan(40);
     expect(sum.session.circuit).toBe(true);
@@ -284,7 +285,7 @@ describe('LabSession · pueblo y motor de reglas (Fase 3)', () => {
     expect(s.snapshot().rules.speedExcess).toBe(1);
     expect(s.snapshot().log.some((l) => l.text.includes('Exceso de velocidad') && l.text.includes('50'))).toBe(true);
     const sum = s.summary();
-    expect(sum.version).toBe(4);
+    expect(sum.version).toBe(5);
     expect(sum.session.town).toBe(true);
     expect(sum.session.rules.speedExcess).toBe(1);
   });

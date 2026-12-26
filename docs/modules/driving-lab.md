@@ -62,6 +62,20 @@ No prueba la dirección, el agarre lateral, la suspensión ni la ciudad, ni el c
 - Ajuste **Escenario → Pueblo**: aparece la red de pruebas (calles, cruce con semáforos y pasos de peatones, T con STOP, T con ceda, glorieta, paso de cebra) y el coche sale en la calle Mayor, extremo oeste. Tiene prioridad sobre el circuito.
 - **Vista cenital:** calzadas, pasos, líneas de detención, señales (STOP, CEDA, límite, glorieta…) y **luces con su color en cada instante** (vehículos en la línea de detención; peatones junto al paso).
 - **Panel «Vía y reglas»:** límite en vigor (zona 30 incluida), próximo control con distancia («Semáforo en rojo a 25 m», «STOP a 12 m»…) y contadores de faltas observadas por el `RuleEngine` v1; cada falta queda en el registro con su evidencia.
-- **Qué no se evalúa aquí:** ceda y pasos de cebra, porque no hay otros vehículos ni peatones (Fase 4).
+- **Qué no se evalúa en el Pueblo:** ceda y pasos de cebra, porque no hay otros vehículos ni peatones; en la **Malla** (Fase 4/5, abajo) sí.
 - El resumen JSON pasa a **versión 4** (escenario `town` y contadores de faltas).
 - La red es **sintética**: sirve para probar reglas, no es Zaragoza. `LabPage.tsx` solo se ha comprobado con tipos contra un shim de React: **hace falta que lo pruebes en el navegador**.
+
+## Fases 4 y 5 en el laboratorio (18/12/2026)
+- **Escenario «Malla»**: la malla sintética de 30 cruces con vehículos autónomos y peatones (`TrafficWorld`, semilla 7, densidad ajustable en caliente sin mover el coche). El mundo arranca con el **reloj de la sesión** (`WorldConfig.startTime`) para que los semáforos de la IA y los del jugador coincidan. El jugador es un vehículo externo; los vehículos a < 90 m se registran en su `RuleEngine` (ceda, distancia de seguridad) y los peatones con `setPedestrians`.
+- **Contacto con la IA**: `vehicle-contact.ts` detecta el solapamiento (se anota en el registro y llega al evaluador como accidente); no hay respuesta física.
+- **Intermitentes (Z/X) y mirada (J/L)**: alimentan al `RuleEngine` (`indicator`) y al evaluador (`lookYawDeg`). Antes de la Fase 5 el laboratorio no informaba del intermitente, así que las reglas de intermitentes no se evaluaban; ahora sí.
+- **Panel «Evaluación de conducción»** (`ExamPanel.tsx`): E/D/L, estimación, últimas incidencias, informe imprimible (pestaña nueva con *Blob*), descarga JSON y «Nueva evaluación».
+- La capa fija de la vía se pinta una sola vez (`React.memo`); solo se redibujan luces, vehículos y peatones cercanos (≤ 70 × 50 m).
+- El resumen JSON pasa a **versión 5** (`session.grid` y `evaluation`).
+- **No comprobado en un navegador**: el pintado de la malla, el rendimiento del SVG con densidad alta, las teclas J/L y la apertura del informe. Las pruebas ejecutan `LabSession` en Node, no `LabPage.tsx`.
+
+## Mandos, entorno e instalación (20/12/2026, ADR-0016)
+- El laboratorio informa al evaluador de acelerador, dirección, guiñada y velocidad con signo, de los cambios rechazados (rascadas), de las luces y accesorios (U/G/V/Y/T/H), del cinturón, la puerta y los espejos (B/O/M) y del **entorno** elegido (selector). Los valores por defecto no generan faltas.
+- El panel de evaluación muestra el estado de luces e instalación.
+- Sigue sin comprobarse en un navegador: pintado, rendimiento del SVG, teclas y apertura del informe.

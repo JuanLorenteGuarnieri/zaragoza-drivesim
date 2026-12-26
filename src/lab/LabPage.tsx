@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { FormEvent } from 'react';
 import './lab.css';
 import { IBIZA_FOOTPRINT, LAB_TRACK } from '../sim-core/index.ts';
 import { signLabel } from './town-view.ts';
-import { actionForCode, controlsFromHeldKeys, KEY_HELP, NO_ANALOG } from './keys.ts';
+import { downloadReportJson, openReportWindow } from '../report/open-report.ts';
+import { ExamPanel } from './ExamPanel.tsx';
+import { actionForCode, controlsFromHeldKeys, hornFromHeld, KEY_HELP, lookYawFromHeld, NO_ANALOG } from './keys.ts';
 import type { AnalogOverrides } from './keys.ts';
 import { LabSession, townViewAssets } from './session.ts';
 import type { HudSnapshot, LabSettings } from './session.ts';
@@ -123,6 +126,26 @@ interface TrailPoint {
   y: number;
 }
 
+/** Capa fija de la vía (calzadas, pasos, líneas y señales): no cambia entre fotogramas, así que no se vuelve a pintar. */
+const RoadStatic = memo(function RoadStatic({ grid }: { grid: boolean }) {
+  const v = townViewAssets(grid);
+  const pts = (a: ReadonlyArray<readonly [number, number]>): string => a.map(([px, py]) => `${px.toFixed(2)},${(-py).toFixed(2)}`).join(' ');
+  return (
+    <g>
+      {v.lanes.map((l) => <polyline key={l.id} points={pts(l.pts)} fill="none" stroke="#6b7280" strokeWidth={l.width} strokeLinejoin="round" />)}
+      {v.connections.map((c) => <polyline key={c.id} points={pts(c.pts)} fill="none" stroke="#6b7280" strokeWidth={c.width} strokeLinejoin="round" />)}
+      {v.crossings.map((c) => <line key={c.id} x1={c.a[0]} y1={-c.a[1]} x2={c.b[0]} y2={-c.b[1]} stroke="#f8f9fa" strokeWidth={c.width} strokeDasharray="0.6 0.6" />)}
+      {v.stopLines.map((l, i) => <line key={i} x1={l.a[0]} y1={-l.a[1]} x2={l.b[0]} y2={-l.b[1]} stroke="#f8f9fa" strokeWidth={0.4} />)}
+      {v.signs.map((sg, i) => (
+        <g key={`s${i}`}>
+          <circle cx={sg.x} cy={-sg.y} r={1.1} fill="#fff" stroke={sg.code === 'R-301' ? '#e03131' : '#364fc7'} strokeWidth={0.2} />
+          <text x={sg.x} y={-sg.y + 0.45} fontSize={1.1} textAnchor="middle" fill="#111">{signLabel(sg.code, sg.value)}</text>
+        </g>
+      ))}
+    </g>
+  );
+});
+
 /** Vista cenital (norte arriba, y hacia arriba): la cámara sigue al coche; se dibuja el circuito y el rastro. */
 function MapView({ hud, trail }: { hud: HudSnapshot; trail: readonly TrailPoint[] }) {
   const W = 96;
@@ -136,27 +159,25 @@ function MapView({ hud, trail }: { hud: HudSnapshot; trail: readonly TrailPoint[
   );
   return (
     <svg className="lab-map" viewBox={`${(x - W / 2).toFixed(2)} ${(-y - H / 2).toFixed(2)} ${W} ${H}`} role="img" aria-label={`Vista cenital: coche en x ${x.toFixed(0)} y ${y.toFixed(0)} metros`}>
-      <rect x={-400} y={-400} width={1200} height={800} fill="#e9ecef" />
+      <rect x={-400} y={-600} width={1400} height={1400} fill="#e9ecef" />
       {hud.town && (
         <g>
-          {townViewAssets().lanes.map((l) => <polyline key={l.id} points={l.pts.map(([px, py]) => `${px.toFixed(2)},${(-py).toFixed(2)}`).join(' ')} fill="none" stroke="#6b7280" strokeWidth={l.width} strokeLinejoin="round" />)}
-          {townViewAssets().connections.map((c) => <polyline key={c.id} points={c.pts.map(([px, py]) => `${px.toFixed(2)},${(-py).toFixed(2)}`).join(' ')} fill="none" stroke="#6b7280" strokeWidth={c.width} strokeLinejoin="round" />)}
-          {townViewAssets().crossings.map((c) => <line key={c.id} x1={c.a[0]} y1={-c.a[1]} x2={c.b[0]} y2={-c.b[1]} stroke="#f8f9fa" strokeWidth={c.width} strokeDasharray="0.6 0.6" />)}
-          {townViewAssets().stopLines.map((l, i) => <line key={i} x1={l.a[0]} y1={-l.a[1]} x2={l.b[0]} y2={-l.b[1]} stroke="#f8f9fa" strokeWidth={0.4} />)}
-          {townViewAssets().stopLines.filter((l) => l.group !== null).map((l, i) => {
+          <RoadStatic grid={hud.grid} />
+          {townViewAssets(hud.grid).stopLines.filter((l) => l.group !== null).map((l, i) => {
             const color = hud.signals[l.group as string];
             return <circle key={`l${i}`} cx={(l.a[0] + l.b[0]) / 2} cy={-(l.a[1] + l.b[1]) / 2} r={0.9} fill={color === 'green' ? '#2f9e44' : color === 'amber' ? '#f59f00' : '#e03131'} stroke="#111" strokeWidth={0.15} />;
           })}
-          {townViewAssets().crossings.filter((c) => c.group !== null).map((c) => {
+          {townViewAssets(hud.grid).crossings.filter((c) => c.group !== null).map((c) => {
             const color = hud.signals[c.group as string];
             return <circle key={`p${c.id}`} cx={(c.a[0] + c.b[0]) / 2 + 3} cy={-(c.a[1] + c.b[1]) / 2} r={0.6} fill={color === 'green' ? '#2f9e44' : color === 'amber' ? '#f59f00' : '#e03131'} />;
           })}
-          {townViewAssets().signs.map((sg, i) => (
-            <g key={`s${i}`}>
-              <circle cx={sg.x} cy={-sg.y} r={1.1} fill="#fff" stroke={sg.code === 'R-301' ? '#e03131' : '#364fc7'} strokeWidth={0.2} />
-              <text x={sg.x} y={-sg.y + 0.45} fontSize={1.1} textAnchor="middle" fill="#111">{signLabel(sg.code, sg.value)}</text>
+          {hud.agents.map((a, i) => (
+            <g key={`a${i}`} transform={`translate(${a.x.toFixed(2)} ${(-a.y).toFixed(2)}) rotate(${(-a.psi * DEG).toFixed(1)})`}>
+              <rect x={-a.length / 2} y={-0.85} width={a.length} height={1.7} rx={0.4} fill={a.braking ? '#c92a2a' : '#868e96'} />
+              {a.indicator !== 0 && <circle cx={-a.length / 2 + 0.2} cy={a.indicator === 1 ? -0.8 : 0.8} r={0.3} fill="#f59f00" />}
             </g>
           ))}
+          {hud.peds.map((p, i) => <circle key={`d${i}`} cx={p.x} cy={-p.y} r={0.5} fill={p.state === 2 ? '#e8590c' : p.state === 1 ? '#f59f00' : '#1c7ed6'} />)}
         </g>
       )}
       {hud.circuit && (
@@ -244,9 +265,30 @@ function Badge({ children, tone }: { children: string; tone?: 'ok' | 'warn' | 'b
   return <span className={`lab-badge ${tone ?? ''}`}>{children}</span>;
 }
 
-export default function LabPage() {
+/**
+ * Punto de enganche de los modos examen y prácticas (Fase 6): fuerza ajustes, añade un panel y recibe el control en cada fotograma. El banco de
+ * pruebas normal (`#/lab`) no pasa extensión.
+ */
+export interface DriveExtension {
+  readonly title?: string;
+  /** Ajustes forzados (escenario, tráfico, entorno, pendiente…). */
+  readonly settings?: Partial<LabSettings>;
+  /** Oculta las faltas en tiempo real (en el examen no se ven hasta el informe). */
+  readonly hideEvaluation?: boolean;
+  readonly hideSettings?: boolean;
+  readonly panel?: ReactNode;
+  attach?(session: LabSession): void;
+  onFrame?(session: LabSession): void;
+}
+
+export default function LabPage({ extension }: { extension?: DriveExtension } = {}) {
   const sessionRef = useRef<LabSession | null>(null);
   if (sessionRef.current === null) sessionRef.current = new LabSession();
+  const extRef = useRef<DriveExtension | undefined>(extension);
+  extRef.current = extension;
+  useEffect(() => {
+    extRef.current?.attach?.(sessionRef.current as LabSession);
+  }, []);
   const heldRef = useRef<Set<string>>(new Set());
   const analogRef = useRef<AnalogOverrides>(NO_ANALOG);
   const settingsRef = useRef<LabSettings>(DEFAULT_SETTINGS);
@@ -278,6 +320,11 @@ export default function LabPage() {
       else if (action.type === 'gearUp') session.shiftSequential(1);
       else if (action.type === 'gearDown') session.shiftSequential(-1);
       else if (action.type === 'parkingBrake') session.toggleParkingBrake();
+      else if (action.type === 'indicator') session.toggleIndicator(action.side);
+      else if (action.type === 'equipment') {
+        if (action.item === 'lights') session.cycleLights();
+        else session.toggleEquipment(action.item);
+      } else if (action.type === 'installation') session.toggleInstallation(action.item);
     };
     const onKeyUp = (e: KeyboardEvent): void => {
       held.delete(e.code);
@@ -315,7 +362,10 @@ export default function LabPage() {
     const tick = (now: number): void => {
       const dt = (now - last) / 1000;
       last = now;
-      session.frame(dt, controlsFromHeldKeys(heldRef.current, analogRef.current), settingsRef.current);
+      session.setLookYaw(lookYawFromHeld(heldRef.current));
+      session.setHorn(hornFromHeld(heldRef.current));
+      session.frame(dt, controlsFromHeldKeys(heldRef.current, analogRef.current), { ...settingsRef.current, ...(extRef.current?.settings ?? {}) });
+      extRef.current?.onFrame?.(session);
       if (now - lastHud > 50) {
         lastHud = now;
         const snap = session.snapshot();
@@ -363,13 +413,14 @@ export default function LabPage() {
     <main className="lab">
       <div className="lab-top">
         <div>
-          <h1>Banco de pruebas de conducción · Fase 2</h1>
-          <span className="lab-unit">Referencia: {hud.carName}. Vehículo acoplado: motor, embrague, caja, neumáticos, dirección, ABS, pendiente y colisiones. Sin ciudad ni tráfico todavía.</span>
+          <h1>{extension?.title ?? 'Banco de pruebas de conducción · Fases 2–5'}</h1>
+          <span className="lab-unit">Referencia: {hud.carName}. Vehículo acoplado: motor, embrague, caja, neumáticos, dirección, ABS, pendiente y colisiones. Mundo sintético (pueblo y malla con tráfico y peatones) con motor de reglas y evaluador de conducción; sin Zaragoza real todavía.</span>
         </div>
         <a href="#/">← Portada y sondeo</a>
       </div>
 
       <div className="lab-grid">
+        {extension?.panel !== undefined && <div style={{ gridColumn: '1 / -1' }}>{extension.panel}</div>}
         <section className="lab-card" aria-label="Cuadro de mandos">
           <h2>Cuadro</h2>
           <div className="lab-dash">
@@ -394,7 +445,7 @@ export default function LabPage() {
         </section>
 
         {s.town && s.road !== null && (
-          <section className="lab-card" aria-label="Vía y reglas">
+          <section className="lab-card" aria-label="Vía y reglas" style={{ display: extension?.hideEvaluation === true ? 'none' : undefined }}>
             <h2>Vía y reglas</h2>
             <div className="lab-row">
               <div className="lab-limit" aria-label={`Límite en vigor: ${s.road.limitKmh} km/h`}>{s.road.limitKmh}</div>
@@ -412,8 +463,27 @@ export default function LabPage() {
                 <tr><td>Sentido contrario</td><td>{s.rules.wrongWay}</td></tr>
               </tbody>
             </table>
-            <p className="lab-unit">Faltas observables del motor de reglas v1 (no son la evaluación del examen). No hay otros vehículos ni peatones todavía: no se evalúan ceda ni pasos de cebra.</p>
+            <p className="lab-unit">Contadores rápidos del motor de reglas. En el «Pueblo» no hay otros vehículos ni peatones (no se evalúan ceda ni pasos con peatón); en la «Malla con tráfico» sí. La evaluación completa está en el panel de abajo.</p>
           </section>
+        )}
+
+        {s.exam !== null && extension?.hideEvaluation !== true && (
+          <ExamPanel
+            exam={s.exam}
+            indicator={s.indicator}
+            lookYawDeg={s.lookYawDeg}
+            equipment={s.equipment}
+            installation={s.installation}
+            onReport={() => {
+              const rep = session.finishReport();
+              if (rep !== null) openReportWindow(rep);
+            }}
+            onDownload={() => {
+              const rep = session.finishReport();
+              if (rep !== null) downloadReportJson(rep);
+            }}
+            onRestart={() => session.restartEvaluation()}
+          />
         )}
 
         <section className="lab-card" aria-label="Vista cenital" style={{ gridColumn: '1 / -1' }}>
@@ -449,6 +519,7 @@ export default function LabPage() {
           <p className="lab-unit">Arrastra sobre la barra para usar el ratón como pedal analógico (útil para mantener el punto de contacto, zona rayada).</p>
         </section>
 
+        {extension?.hideSettings !== true && (
         <section className="lab-card" aria-label="Ajustes">
           <h2>Ajustes y escenario</h2>
           <label className="lab-row">
@@ -465,18 +536,43 @@ export default function LabPage() {
           </label>
           <div className="lab-row" role="radiogroup" aria-label="Escenario">
             <span>Escenario</span>
-            {([['flat', 'Llano (pendiente manual)'], ['circuit', 'Circuito (muros, bordillo, edificios, conos, colinas)'], ['town', 'Pueblo (calles, semáforos, STOP, ceda, glorieta, cebra; con motor de reglas)']] as const).map(([id, label]) => (
+            {([['flat', 'Llano (pendiente manual)'], ['circuit', 'Circuito (muros, bordillo, edificios, conos, colinas)'], ['town', 'Pueblo (calles, semáforos, STOP, ceda, glorieta, cebra; con motor de reglas y evaluador)'], ['grid', 'Malla con tráfico y peatones (Fase 4) · reglas y evaluador']] as const).map(([id, label]) => (
               <label key={id}>
                 <input
                   type="radio"
                   name="scenario"
-                  checked={(settings.town === true ? 'town' : settings.circuit === true ? 'circuit' : 'flat') === id}
-                  onChange={() => setSettings({ ...settings, circuit: id === 'circuit', town: id === 'town' })}
+                  checked={(settings.grid === true ? 'grid' : settings.town === true ? 'town' : settings.circuit === true ? 'circuit' : 'flat') === id}
+                  onChange={() => setSettings({ ...settings, circuit: id === 'circuit', town: id === 'town', grid: id === 'grid' })}
                 />{' '}
                 {label}
               </label>
             ))}
           </div>
+          {(settings.town === true || settings.grid === true) && (
+            <label className="lab-row">
+              <span>Entorno (lo ve el evaluador; no hay render):</span>
+              <select value={settings.environment ?? 'day'} onChange={(e) => setSettings({ ...settings, environment: e.currentTarget.value as NonNullable<typeof settings.environment> })}>
+                <option value="day">Día despejado</option>
+                <option value="night">Noche (pide luces de cruce)</option>
+                <option value="rain">Lluvia (pide limpiaparabrisas)</option>
+                <option value="fog">Niebla (pide antiniebla)</option>
+                <option value="mist">Cristales empañados (pide desempañado)</option>
+                <option value="sun">Sol de cara (pide parasol)</option>
+              </select>
+            </label>
+          )}
+          {settings.grid === true && (
+            <>
+              <label className="lab-row">
+                <span>Vehículos autónomos: {settings.trafficVehicles ?? 60}</span>
+                <input type="range" min={0} max={200} step={10} value={settings.trafficVehicles ?? 60} onChange={(e) => setSettings({ ...settings, trafficVehicles: e.currentTarget.valueAsNumber })} />
+              </label>
+              <label className="lab-row">
+                <span>Peatones: {settings.trafficPedestrians ?? 30}</span>
+                <input type="range" min={0} max={100} step={10} value={settings.trafficPedestrians ?? 30} onChange={(e) => setSettings({ ...settings, trafficPedestrians: e.currentTarget.valueAsNumber })} />
+              </label>
+            </>
+          )}
           <label className="lab-row">
             <span>ABS (evita que las ruedas se bloqueen al frenar a fondo)</span>
             <input type="checkbox" checked={settings.abs !== false} onChange={(e) => setSettings({ ...settings, abs: e.currentTarget.checked })} />
@@ -507,6 +603,8 @@ export default function LabPage() {
           </table>
         </section>
 
+        )}
+
         <section className="lab-card" aria-label="Sesión">
           <h2>Sesión</h2>
           <table>
@@ -527,7 +625,7 @@ export default function LabPage() {
           </ul>
         </section>
 
-        <section className="lab-card" aria-label="Tu evaluación">
+        <section className="lab-card" aria-label="Tu evaluación" style={{ display: extension?.hideEvaluation === true ? 'none' : undefined }}>
           <h2>Tu evaluación</h2>
           {(
             [

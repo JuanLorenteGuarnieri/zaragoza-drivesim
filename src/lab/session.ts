@@ -1,33 +1,49 @@
 import {
+  AGENT_STRIDE,
   buildLabWorld,
   CoupledVehicle,
   DriverModel,
+  DGT_2026_12,
+  Evaluator,
   FixedStepClock,
   IBIZA_1_0_MPI,
   IBIZA_CHASSIS,
+  IBIZA_FOOTPRINT,
   LAB_START,
   LAB_TERRAIN,
   RPM_PER_RAD,
+  PED_STRIDE,
   RuleEngine,
+  roadSnapshot,
   SignalSystem,
+  TrafficWorld,
+  verdictOf,
+  boxesOverlap,
+  boxOfVehicle,
 } from '../sim-core/index.ts';
-import type { ContactEvent, DriverControls, DriverSettings, Powertrain, PowertrainEvent, PowertrainParams, RoadContext, RuleEvent, ShiftResult } from '../sim-core/index.ts';
-import { buildTownView } from './town-view.ts';
+import { describeRuleEvent } from '../sim-core/index.ts';
+import type { EvaluationFrame, Incident, ExaminerEvent, SessionMode, ContactEvent, EnvironmentSnapshot, EquipmentSnapshot, InstallationSnapshot, ShiftSnapshot, DriverControls, DriverSettings, ExamReport, Indicator, NearbyVehicle, Powertrain, PowertrainEvent, PowertrainParams, RoadContext, RuleEvent, Severity, ShiftResult } from '../sim-core/index.ts';
+import { buildGridView, buildTownView } from './town-view.ts';
 import type { TownView } from './town-view.ts';
 
-let townCache: { view: TownView; signals: SignalSystem } | null = null;
+const envOf = (e: LabSettings['environment']): EnvironmentSnapshot => (e === 'night' ? { light: 'night', weather: 'clear' } : { light: 'day', weather: e === undefined || e === 'day' ? 'clear' : e });
+
+const roadCache: { town: { view: TownView; signals: SignalSystem } | null; grid: { view: TownView; signals: SignalSystem } | null } = { town: null, grid: null };
 /** Geometría de dibujo del pueblo (la misma red que evalúa el motor de reglas). */
-export function townViewAssets(): TownView {
-  return townAssets().view;
+export function townViewAssets(grid = false): TownView {
+  return roadAssets(grid).view;
 }
 
-/** El pueblo se construye una sola vez por página (la red es de solo lectura). */
-function townAssets(): { view: TownView; signals: SignalSystem } {
-  if (townCache === null) {
-    const view = buildTownView();
-    townCache = { view, signals: new SignalSystem(view.data.signalPlans) };
+/** El pueblo y la malla se construyen una sola vez por página (las redes son de solo lectura). */
+function roadAssets(grid: boolean): { view: TownView; signals: SignalSystem } {
+  const key = grid ? 'grid' : 'town';
+  let c = roadCache[key];
+  if (c === null) {
+    const view = grid ? buildGridView() : buildTownView();
+    c = { view, signals: new SignalSystem(view.data.signalPlans) };
+    roadCache[key] = c;
   }
-  return townCache;
+  return c;
 }
 
 /**
@@ -50,6 +66,21 @@ export interface LabSettings extends DriverSettings {
   readonly circuit?: boolean;
   /** Pueblo de pruebas (Fase 3): calles, cruce con semáforos, STOP, ceda, glorieta y cebra, con el motor de reglas activo. Tiene prioridad sobre el circuito. */
   readonly town?: boolean;
+  /** Malla con tráfico autónomo y peatones (Fase 4) con el motor de reglas y el evaluador (Fase 5). Tiene prioridad sobre el pueblo. */
+  readonly grid?: boolean;
+  /** Vehículos y peatones objetivo de la malla (por defecto 60 y 30). */
+  readonly trafficVehicles?: number;
+  readonly trafficPedestrians?: number;
+  /** Entorno que ve el evaluador (no hay render): `rain` pide limpiaparabrisas, `fog` antiniebla, `mist` desempañado, `night` luces de cruce. */
+  readonly environment?: 'day' | 'night' | 'rain' | 'fog' | 'mist' | 'sun';
+}
+
+export interface ExamHud {
+  readonly counts: { readonly E: number; readonly D: number; readonly L: number };
+  readonly verdict: 'APTO' | 'NO APTO';
+  readonly total: number;
+  /** Las últimas incidencias (la más reciente primero). */
+  readonly recent: ReadonlyArray<{ readonly id: string; readonly t: number; readonly severity: Severity; readonly title: string; readonly provisional: boolean; readonly occurrences: number }>;
 }
 
 export interface LabLogEntry {
@@ -98,6 +129,17 @@ export interface HudSnapshot {
   readonly collisions: number;
   readonly circuit: boolean;
   readonly town: boolean;
+  readonly grid: boolean;
+  /** Intermitente (null = apagado) y giro de la cabeza (grados, > 0 a la izquierda). */
+  readonly indicator: 'left' | 'right' | null;
+  readonly equipment: EquipmentSnapshot;
+  readonly installation: InstallationSnapshot;
+  readonly lookYawDeg: number;
+  /** Tráfico y peatones cercanos (solo en la malla). */
+  readonly agents: ReadonlyArray<{ readonly x: number; readonly y: number; readonly psi: number; readonly length: number; readonly indicator: 0 | 1 | 2; readonly braking: boolean }>;
+  readonly peds: ReadonlyArray<{ readonly x: number; readonly y: number; readonly state: 0 | 1 | 2 }>;
+  /** Evaluación de conducción en curso (Fase 5) o null fuera de la vía. */
+  readonly exam: ExamHud | null;
   /** Información de la vía bajo el coche (solo en el pueblo): límite en vigor y próximo control. */
   readonly road: {
     readonly limitKmh: number;
@@ -124,7 +166,7 @@ export interface RuleCounts {
 
 export interface LabSummary {
   readonly lab: 'zgz-powertrain-lab';
-  readonly version: 4;
+  readonly version: 5;
   readonly car: string;
   readonly physicsHz: number;
   readonly substeps: number;
@@ -147,8 +189,11 @@ export interface LabSummary {
     readonly collisions: number;
     readonly maxImpactKmh: number;
     readonly town: boolean;
+    readonly grid: boolean;
     readonly rules: RuleCounts;
   };
+  /** Informe de la evaluación en curso (null fuera de la vía). */
+  readonly evaluation: ExamReport | null;
   readonly perf: {
     readonly frames: number;
     readonly avgStepMicros: number;
@@ -197,7 +242,24 @@ export class LabSession {
   private maxImpactKmh = 0;
   private circuitOn = false;
   private townOn = false;
+  private gridOn = false;
   private rules: RuleEngine | null = null;
+  private world: TrafficWorld | null = null;
+  private knownAi = new Set<string>();
+  private evaluator: Evaluator | null = new Evaluator(DGT_2026_12, { mode: 'free' });
+  private indicator: 'left' | 'right' | null = null;
+  private lookYawDeg = 0;
+  private pendingPt: PowertrainEvent[] = [];
+  private pendingContacts: ContactEvent[] = [];
+  private others: NearbyVehicle[] = [];
+  private touching = new Set<number>();
+  private equipment: EquipmentSnapshot = { lights: 'low', fogLight: false, hazard: false, wipers: false, horn: false, demist: false, visor: false };
+  private installation: InstallationSnapshot = { seatbelt: 'ok', mirrorsAdjusted: true, doorOpen: false };
+  private pendingShifts: ShiftSnapshot[] = [];
+  private pendingExaminer: ExaminerEvent[] = [];
+  private odometer = 0;
+  private shiftOkCount = 0;
+  private shiftFailCount = 0;
   private road: RoadContext | null = null;
   private ruleCounts = { speedExcess: 0, redLight: 0, stopNotStopped: 0, yieldFailed: 0, wrongWay: 0, pedestrian: 0 };
   private lastSettings: LabSettings = { clutchReleaseSeconds: 1, clutchBiteSeconds: 2.5, takeOffAssist: true, requireClutchToShift: true, antiStall: false, gradePercent: 0 };
@@ -230,7 +292,7 @@ export class LabSession {
   private attachScenario(v: CoupledVehicle): void {
     v.terrain = this.circuitOn ? LAB_TERRAIN : null;
     v.world = this.circuitOn ? buildLabWorld() : null;
-    const start = this.townOn ? townAssets().view.start : LAB_START;
+    const start = this.townOn ? roadAssets(this.gridOn).view.start : LAB_START;
     v.chassis.x = start.x;
     v.chassis.y = start.y;
     v.chassis.psi = start.psi;
@@ -256,8 +318,8 @@ export class LabSession {
     this.maxLatG = this.maxBrakeG = this.absSeconds = this.maxImpactKmh = 0;
     this.collisions = 0;
     this.ruleCounts = { speedExcess: 0, redLight: 0, stopNotStopped: 0, yieldFailed: 0, wrongWay: 0, pedestrian: 0 };
-    this.rules?.forget('player');
     this.road = null;
+    this.startRoadScenario(this.lastSettings);
     this.addLog('info', engineRunning ? 'Sesión reiniciada: motor al ralentí.' : 'Sesión reiniciada: motor parado.');
   }
 
@@ -267,6 +329,7 @@ export class LabSession {
   }
 
   private handleEvent(e: PowertrainEvent): void {
+    this.pendingPt.push(e);
     if (e.type === 'ENGINE_STALL') {
       this.stalls++;
       this.lastStallAt = e.t;
@@ -281,19 +344,27 @@ export class LabSession {
   }
 
   private handleCollision(e: ContactEvent): void {
+    this.pendingContacts.push(e);
     this.collisions++;
     const kmh = e.speed * 3.6;
     this.maxImpactKmh = Math.max(this.maxImpactKmh, kmh);
-    const what = e.kind === 'pedestrian' ? 'peatón' : e.kind === 'curb' ? 'bordillo' : e.kind === 'building' ? 'edificio' : 'muro';
+    const what = e.kind === 'pedestrian' ? 'peatón' : e.kind === 'vehicle' ? 'vehículo' : e.kind === 'curb' ? 'bordillo' : e.kind === 'building' ? 'edificio' : 'muro';
     this.addLog(e.kind === 'curb' ? 'warn' : 'error', `Contacto con ${what} a ${kmh.toFixed(0)} km/h.`);
   }
 
-  /** Cambia de escenario (llano, circuito, pueblo); al cambiar, el coche vuelve a la salida en reposo (no puede quedar dentro de un edificio). */
+  /** Cambia de escenario (llano, circuito, pueblo, malla con tráfico); al cambiar, el coche vuelve a la salida en reposo (no puede quedar dentro de un edificio). */
   private setScenario(settings: LabSettings): void {
-    const wantTown = settings.town === true;
+    const wantGrid = settings.grid === true;
+    const wantTown = wantGrid || settings.town === true;
     const wantCircuit = !wantTown && settings.circuit === true;
-    if (wantTown === this.townOn && wantCircuit === this.circuitOn) return;
+    if (wantGrid && this.gridOn && this.world !== null) {
+      // misma malla: la densidad se reajusta en caliente, sin mover el coche
+      this.world.traffic.setTarget(settings.trafficVehicles ?? 60);
+      this.world.pedestrians.setTarget(settings.trafficPedestrians ?? 30);
+    }
+    if (wantTown === this.townOn && wantCircuit === this.circuitOn && wantGrid === this.gridOn) return;
     this.townOn = wantTown;
+    this.gridOn = wantGrid;
     this.circuitOn = wantCircuit;
     const c = this.vehicle.chassis;
     this.attachScenario(this.vehicle);
@@ -301,12 +372,83 @@ export class LabSession {
     c.omega.fill(0);
     this.vehicle.position = 0;
     this.rollbackM = 0;
-    if (wantTown) {
-      const t = townAssets();
-      this.rules = new RuleEngine(t.view.network, t.signals);
-    } else this.rules?.forget('player');
+    this.startRoadScenario(settings);
     this.road = null;
-    this.addLog('info', wantTown ? 'Pueblo activado: coche en la calle Mayor, extremo oeste.' : wantCircuit ? 'Circuito activado: coche en la salida.' : 'Escenario llano: pendiente manual.');
+    this.addLog('info', wantGrid ? 'Malla con tráfico activada: coche en la calle central, con vehículos y peatones.' : wantTown ? 'Pueblo activado: coche en la calle Mayor, extremo oeste.' : wantCircuit ? 'Circuito activado: coche en la salida.' : 'Escenario llano: pendiente manual.');
+  }
+
+  /** (Re)crea lo que depende de la vía: motor de reglas, evaluador de conducción y, en la malla, el mundo con tráfico. */
+  private startRoadScenario(settings: LabSettings): void {
+    this.rules?.forget('player');
+    this.knownAi = new Set();
+    this.touching = new Set();
+    this.others = [];
+    this.world = null;
+    this.indicator = null;
+    this.lookYawDeg = 0;
+    this.pendingPt = [];
+    this.pendingContacts = [];
+    this.pendingShifts = [];
+    this.equipment = { lights: 'low', fogLight: false, hazard: false, wipers: false, horn: false, demist: false, visor: false };
+    this.installation = { seatbelt: 'ok', mirrorsAdjusted: true, doorOpen: false };
+    this.pendingExaminer = [];
+    if (!this.townOn) {
+      // fuera de la vía no hay motor de reglas, pero SÍ evaluación de mandos (calados, cambios, arranques): la usan las lecciones de práctica
+      this.rules = null;
+      this.evaluator = new Evaluator(DGT_2026_12, { mode: 'free' });
+      this.evaluator.start(this.vehicle.chassis.time);
+      return;
+    }
+    const a = roadAssets(this.gridOn);
+    this.rules = new RuleEngine(a.view.network, a.signals);
+    this.evaluator = new Evaluator(DGT_2026_12, { mode: 'free' });
+    this.evaluator.start(this.vehicle.chassis.time);
+    if (this.gridOn) {
+      const ch = this.vehicle.chassis;
+      const nv = settings.trafficVehicles ?? 60;
+      const np = settings.trafficPedestrians ?? 30;
+      // el reloj del mundo se alinea con el de la sesión para que los semáforos de la IA y los del jugador coincidan
+      const w = new TrafficWorld(a.view.network, a.signals, { traffic: { seed: 7, targetAgents: nv }, pedestrians: { seed: 7, targetPedestrians: np }, governed: false, startTime: ch.time });
+      w.setExternal([{ x: ch.x, y: ch.y, psi: ch.psi, speed: 0, length: IBIZA_FOOTPRINT.front + IBIZA_FOOTPRINT.rear }]);
+      w.setFocus({ x: ch.x, y: ch.y });
+      w.populate();
+      this.world = w;
+    }
+  }
+
+  /** Avanza el tráfico y los peatones y los registra en el motor de reglas del jugador (para ceda, distancia y peatones). */
+  private stepTraffic(simSeconds: number, t: number): void {
+    const w = this.world;
+    const rules = this.rules;
+    if (w === null || rules === null) return;
+    const ch = this.vehicle.chassis;
+    w.setExternal([{ x: ch.x, y: ch.y, psi: ch.psi, speed: Math.max(0, ch.u), length: IBIZA_FOOTPRINT.front + IBIZA_FOOTPRINT.rear }]);
+    w.setFocus({ x: ch.x, y: ch.y });
+    w.step(simSeconds);
+    rules.setPedestrians(w.pedestriansForEngine());
+    const near = new Set<string>();
+    const others: NearbyVehicle[] = [];
+    for (const a of w.traffic.agents) {
+      if (a.external) continue;
+      const d = Math.hypot(a.x - ch.x, a.y - ch.y);
+      if (d > 90) continue;
+      const id = `ai${a.id}`;
+      near.add(id);
+      rules.update(id, t, w.traffic.engineState(a));
+      if (d < 25) others.push({ id, x: a.x, y: a.y, psi: a.psi, speed: a.v, accel: a.a });
+      if (d < 8) {
+        const hit = boxesOverlap(boxOfVehicle(ch.x, ch.y, ch.psi, IBIZA_FOOTPRINT), { x: a.x, y: a.y, psi: a.psi, hl: a.length / 2, hw: a.width / 2 });
+        if (hit && !this.touching.has(a.id)) {
+          this.touching.add(a.id);
+          const vp = { x: ch.u * Math.cos(ch.psi) - ch.v * Math.sin(ch.psi), y: ch.u * Math.sin(ch.psi) + ch.v * Math.cos(ch.psi) };
+          const rel = Math.hypot(vp.x - a.v * Math.cos(a.psi), vp.y - a.v * Math.sin(a.psi));
+          this.handleCollision({ type: 'COLLISION', kind: 'vehicle', obstacleId: a.id, speed: rel, x: (ch.x + a.x) / 2, y: (ch.y + a.y) / 2, t });
+        } else if (!hit) this.touching.delete(a.id);
+      }
+    }
+    for (const id of this.knownAi) if (!near.has(id)) rules.forget(id);
+    this.knownAi = near;
+    this.others = others;
   }
 
   private handleRule(e: RuleEvent): void {
@@ -337,6 +479,9 @@ export class LabSession {
         this.ruleCounts.pedestrian++;
         this.addLog('error', 'No has respetado a un peatón en el paso.');
         return;
+      default:
+        // reglas de la Fase 3b: texto común del motor (el HUD dedicado llegará con el evaluador de la Fase 5)
+        this.addLog('error', describeRuleEvent(e));
     }
   }
 
@@ -377,15 +522,152 @@ export class LabSession {
       this.maxSpeedKmh = Math.max(this.maxSpeedKmh, pt.speedKmh);
     }
     if (this.townOn && this.rules !== null) {
-      const r = this.rules.update('player', ch.time, { x: ch.x, y: ch.y, psi: ch.psi, speed: Math.max(0, ch.u) });
+      const t = ch.time;
+      this.stepTraffic(steps * dt, t);
+      const speed = Math.max(0, ch.u);
+      const r = this.rules.update('player', t, { x: ch.x, y: ch.y, psi: ch.psi, speed, indicator: this.indicator });
       this.road = r.context;
       for (const e of r.events) this.handleRule(e);
+      if (this.evaluator !== null) {
+        const net = roadAssets(this.gridOn).view.network;
+        this.evaluator.observe({
+          t,
+          vehicle: this.vehicleSnapshot(speed, pt.rpm, pt.state.running),
+          examiner: this.pendingExaminer,
+          installation: this.installation,
+          environment: envOf(settings.environment),
+          equipment: this.equipment,
+          shifts: this.pendingShifts,
+          road: roadSnapshot(r.context, net),
+          lookYawDeg: this.lookYawDeg,
+          ruleEvents: r.events,
+          powertrainEvents: this.pendingPt,
+          contacts: this.pendingContacts,
+          others: this.others,
+        });
+      }
+    } else if (this.evaluator !== null) {
+      this.evaluator.observe({
+        t: ch.time,
+        vehicle: this.vehicleSnapshot(Math.max(0, ch.u), pt.rpm, pt.state.running),
+        examiner: this.pendingExaminer,
+        installation: this.installation,
+        environment: envOf(settings.environment),
+        equipment: this.equipment,
+        shifts: this.pendingShifts,
+        lookYawDeg: this.lookYawDeg,
+        powertrainEvents: this.pendingPt,
+        contacts: this.pendingContacts,
+      });
     }
+    this.odometer += Math.abs(ch.u) * steps * dt;
+    this.pendingExaminer = [];
+    this.pendingPt = [];
+    this.pendingContacts = [];
+    this.pendingShifts = [];
+  }
+
+  private vehicleSnapshot(speed: number, rpm: number, running: boolean): EvaluationFrame['vehicle'] {
+    const ch = this.vehicle.chassis;
+    return {
+      x: ch.x, y: ch.y, psi: ch.psi, speedKmh: speed * 3.6, rpm, gear: this.driver.gear, clutch: this.driver.clutch, brake: this.driver.brake,
+      parkingBrake: this.driver.parkingBrake, running, indicator: this.indicator,
+      ...(Math.abs(ch.u) > 0.5 ? { slipAngle: Math.atan2(ch.v, Math.abs(ch.u)) } : {}),
+      throttle: this.driver.throttle, steer: this.driver.steer, yawRate: ch.r, longSpeed: ch.u,
+    };
+  }
+
+  // ------------------------------------------------------------------ anfitrión del examen y de las lecciones (Fase 6)
+  /** Lo que ve el examinador virtual (`ExamHost`). */
+  observation(): { t: number; x: number; y: number; speedKmh: number; laneId: string | null; connectionId: string | null } | null {
+    if (!this.townOn) return null;
+    const ch = this.vehicle.chassis;
+    const loc = this.road?.location ?? null;
+    return { t: ch.time, x: ch.x, y: ch.y, speedKmh: Math.max(0, ch.u) * 3.6, laneId: loc !== null && loc.kind === 'lane' ? loc.id : null, connectionId: loc !== null && loc.kind === 'connection' ? loc.id : null };
+  }
+  incidents(): readonly Incident[] {
+    return this.evaluator?.incidents ?? [];
+  }
+  /** Eventos del examinador (instrucción desobedecida, intervención…) para el siguiente fotograma del evaluador. */
+  queueExaminerEvents(events: readonly ExaminerEvent[]): void {
+    this.pendingExaminer.push(...events);
+  }
+  beginEvaluation(): void {
+    this.restartEvaluation('exam');
+  }
+  simTime(): number {
+    return this.vehicle.chassis.time;
+  }
+  distanceM(): number {
+    return this.odometer;
+  }
+  /** Fotograma de lección: acumulados de la sesión (el corredor resta la línea base) y las incidencias actuales. */
+  lessonFrame(): { t: number; speedKmh: number; running: boolean; stalls: number; shiftsOk: number; shiftsFailed: number; road?: { connectionId: string | null; control: string | null; nextControlM: number | null; signal: 'green' | 'amber' | 'red' | null; onRing: boolean }; incidents: readonly Incident[] } {
+    const ch = this.vehicle.chassis;
+    const r = this.road;
+    const loc = r?.location ?? null;
+    return {
+      t: ch.time, speedKmh: Math.max(0, ch.u) * 3.6, running: this.powertrain.state.running, stalls: this.stalls, shiftsOk: this.shiftOkCount, shiftsFailed: this.shiftFailCount,
+      ...(r !== null ? { road: { connectionId: loc !== null && loc.kind === 'connection' ? loc.id : null, control: r.next?.kind ?? null, nextControlM: r.next === null ? null : r.next.distanceToStopLine, signal: r.next?.signal?.color ?? null, onRing: r.onRing } } : {}),
+      incidents: this.incidents(),
+    };
+  }
+
+  /** Intermitente de ese lado: lo activa, o lo apaga si ya estaba puesto (el otro se apaga). */
+  toggleIndicator(side: 'left' | 'right'): void {
+    this.indicator = this.indicator === side ? null : side;
+    this.addLog('info', this.indicator === null ? 'Intermitente apagado.' : `Intermitente ${side === 'left' ? 'izquierdo' : 'derecho'}.`);
+  }
+
+  /** Luces: apagadas → posición → cruce → carretera → apagadas. */
+  cycleLights(): void {
+    const order = ['off', 'position', 'low', 'high'] as const;
+    const next = order[(order.indexOf(this.equipment.lights) + 1) % order.length] as EquipmentSnapshot['lights'];
+    this.equipment = { ...this.equipment, lights: next };
+    this.addLog('info', `Luces: ${{ off: 'apagadas', position: 'de posición', low: 'de cruce', high: 'de carretera' }[next]}.`);
+  }
+
+  toggleEquipment(item: 'fog' | 'hazard' | 'wipers' | 'demist'): void {
+    const key = item === 'fog' ? 'fogLight' : item;
+    this.equipment = { ...this.equipment, [key]: !this.equipment[key] };
+    this.addLog('info', `${{ fog: 'Antiniebla', hazard: 'Luces de emergencia', wipers: 'Limpiaparabrisas', demist: 'Desempañado' }[item]}: ${this.equipment[key] ? 'activado' : 'apagado'}.`);
+  }
+
+  toggleInstallation(item: 'seatbelt' | 'door' | 'mirrors'): void {
+    const i = this.installation;
+    this.installation = item === 'seatbelt' ? { ...i, seatbelt: i.seatbelt === 'ok' ? 'off' : 'ok' } : item === 'door' ? { ...i, doorOpen: !i.doorOpen } : { ...i, mirrorsAdjusted: !i.mirrorsAdjusted };
+    this.addLog('info', item === 'seatbelt' ? `Cinturón ${this.installation.seatbelt === 'ok' ? 'abrochado' : 'desabrochado'}.` : item === 'door' ? `Puerta ${this.installation.doorOpen ? 'abierta' : 'cerrada'}.` : `Espejos ${this.installation.mirrorsAdjusted ? 'regulados' : 'sin regular'}.`);
+  }
+
+  setHorn(on: boolean): void {
+    if (this.equipment.horn !== on) this.equipment = { ...this.equipment, horn: on };
+  }
+
+  /** Giro de la cabeza (grados, > 0 a la izquierda): lo da la cámara de cabeza o las teclas J/L. */
+  setLookYaw(deg: number): void {
+    this.lookYawDeg = Math.max(-120, Math.min(120, deg));
+  }
+
+  /** Empieza una evaluación nueva sin mover el coche (incidencias a cero). */
+  restartEvaluation(mode: SessionMode = 'free'): void {
+    this.evaluator = new Evaluator(DGT_2026_12, { mode });
+    this.evaluator.start(this.vehicle.chassis.time);
+    this.addLog('info', 'Evaluación reiniciada.');
+  }
+
+  /** Informe de la evaluación en curso (null fuera de la vía). */
+  finishReport(): ExamReport | null {
+    return this.evaluator === null ? null : this.evaluator.finish(this.vehicle.chassis.time);
   }
 
   requestGear(target: number): ShiftResult {
     const previous = this.driver.gear;
     const result = this.driver.requestGear(target, this.powertrain.state.speed, this.lastSettings);
+    if (target !== previous) {
+      this.pendingShifts.push({ kind: result === 'ok' ? 'ok' : 'blocked', from: previous, to: target });
+      if (result === 'ok') this.shiftOkCount++;
+      else this.shiftFailCount++;
+    }
     if (result === 'ok') {
       if (target !== previous) this.addLog('info', `Marcha ${GEAR_LABEL(target)} seleccionada.`);
     } else {
@@ -461,6 +743,14 @@ export class LabSession {
       collisions: this.collisions,
       circuit: this.circuitOn,
       town: this.townOn,
+      grid: this.gridOn,
+      indicator: this.indicator,
+      equipment: this.equipment,
+      installation: this.installation,
+      lookYawDeg: this.lookYawDeg,
+      agents: this.agentsHud(),
+      peds: this.pedsHud(),
+      exam: this.examHud(),
       road: this.roadHud(),
       signals: this.signalColors(),
       rules: { ...this.ruleCounts },
@@ -501,12 +791,56 @@ export class LabSession {
     return { limitKmh: r.limitKmh, zone30: r.zone30, onRing: r.onRing, next, nextColor: color };
   }
 
+  private agentsHud(): HudSnapshot['agents'] {
+    const w = this.world;
+    if (w === null) return [];
+    const ch = this.vehicle.chassis;
+    const buf = new Float32Array(Math.max(1, w.traffic.agents.length) * AGENT_STRIDE);
+    const n = w.writeAgents(buf);
+    const out: Array<HudSnapshot['agents'][number]> = [];
+    for (let i = 0; i < n; i++) {
+      const o = i * AGENT_STRIDE;
+      const x = buf[o + 1] as number;
+      const y = buf[o + 2] as number;
+      if (Math.abs(x - ch.x) > 70 || Math.abs(y - ch.y) > 50) continue;
+      out.push({ x, y, psi: buf[o + 3] as number, length: buf[o + 5] as number, indicator: (buf[o + 6] as 0 | 1 | 2), braking: buf[o + 7] === 1 });
+    }
+    return out;
+  }
+
+  private pedsHud(): HudSnapshot['peds'] {
+    const w = this.world;
+    if (w === null) return [];
+    const ch = this.vehicle.chassis;
+    const buf = new Float32Array(Math.max(1, w.pedestrians.peds.length) * PED_STRIDE);
+    const n = w.writePedestrians(buf);
+    const out: Array<HudSnapshot['peds'][number]> = [];
+    for (let i = 0; i < n; i++) {
+      const o = i * PED_STRIDE;
+      const x = buf[o + 1] as number;
+      const y = buf[o + 2] as number;
+      if (Math.abs(x - ch.x) > 70 || Math.abs(y - ch.y) > 50) continue;
+      out.push({ x, y, state: buf[o + 4] as 0 | 1 | 2 });
+    }
+    return out;
+  }
+
+  private examHud(): ExamHud | null {
+    const e = this.evaluator;
+    if (e === null) return null;
+    const counts = e.counts();
+    const list = e.incidents;
+    const recent = list.slice(-6).reverse().map((i) => ({ id: i.id, t: i.simTime, severity: i.severity, title: i.title, provisional: i.status !== 'confirmed', occurrences: i.occurrences }));
+    return { counts, verdict: verdictOf(counts, DGT_2026_12.baremo), total: list.length, recent };
+  }
+
   private signalColors(): Record<string, 'green' | 'amber' | 'red'> {
     if (!this.townOn) return {};
     const t = this.vehicle.chassis.time;
-    const sig = townAssets().signals;
+    const a = roadAssets(this.gridOn);
+    const sig = a.signals;
     const out: Record<string, 'green' | 'amber' | 'red'> = {};
-    for (const plan of townAssets().view.data.signalPlans) for (const ph of plan.phases) for (const g of ph.green) out[g] = sig.stateOf(g, t);
+    for (const plan of a.view.data.signalPlans) for (const ph of plan.phases) for (const g of ph.green) out[g] = sig.stateOf(g, t);
     return out;
   }
 
@@ -516,7 +850,7 @@ export class LabSession {
     const s = this.powertrain.state;
     return {
       lab: 'zgz-powertrain-lab',
-      version: 4,
+      version: 5,
       car: this.params.name,
       physicsHz: this.config.physicsHz,
       substeps: this.config.substeps,
@@ -539,8 +873,10 @@ export class LabSession {
         collisions: this.collisions,
         maxImpactKmh: round(this.maxImpactKmh, 1),
         town: this.townOn,
+        grid: this.gridOn,
         rules: { ...this.ruleCounts },
       },
+      evaluation: this.evaluator === null ? null : this.evaluator.finish(this.vehicle.chassis.time),
       perf: {
         frames: this.frameCount,
         avgStepMicros: round(this.stepCount === 0 ? 0 : this.stepMicrosSum / this.stepCount, 2),

@@ -1,0 +1,49 @@
+/**
+ * Ids de las faltas del catálogo (`fault-catalog.ts`) que producen los detectores: `${clave}-${gravedad}${n}`. Una prueba comprueba que
+ * TODOS existen en la tabla y que su descripción es la esperada (si se reordena el catálogo, falla).
+ */
+export const F = {
+  // 2 · instalación
+  MIRRORS: '2.2-L1', BELT_OFF: '2.3-E1', BELT_LOOSE: '2.3-L1',
+  // 3 · incorporación
+  OBS_INCORP: '3.1-L1', INCORP_OMIT: '3.2-L1', INCORP_CONTRARY: '3.2-L2', INCORP_LATE: '3.2-L3', INCORP_NOEXT: '3.2-L4', INCORP_OBSTRUCT: '3.3-E1',
+  // 4 · progresión
+  OPP_INVASION: '4.1-D4', TAIL: '4.2-D1', CYCLIST_E: '4.3-E1', CYCLIST_D: '4.3-D1', SLOW_D: '4.4-D1', SLOW_L: '4.4-L1',
+  SPEED_E: '4.5-E3', SPEED_D: '4.5-D1', SPEED_L: '4.5-L1', STOP_UNJUST_E: '4.5-E5', STOP_UNJUST_D: '4.5-D4', WEATHER_SPEED: '4.5-L2',
+  // 5 · desplazamientos laterales
+  OBS_LATERAL: '5.1-L1', LC_OMIT: '5.2-L1', LC_CONTRARY: '5.2-L2', LC_LATE: '5.2-L3', LC_BEHIND: '5.3-E3', LC_FRONTLAT: '5.3-E4',
+  // 6 · adelantamientos
+  OVT_INTERSECTION: '6.3-D2', OVT_ONCOMING: '6.4.3-E1',
+  // 7 · intersecciones
+  OBS_INTERSECTION: '7.1-L2', IND_OMIT: '7.2-L1', IND_CONTRARY: '7.2-L2', IND_LATE: '7.2-L3', IND_EARLY: '7.2-L4', IND_NOTKEPT: '7.2-L5', IND_NOEXT: '7.2-L6',
+  ROUNDABOUT_WRONG: '7.3-E1', TURN_SPEED_L: '7.4-L3', TURN_SPEED_E: '7.4-E1', BLOCKING: '7.5-E2', ABRUPT_STOP_CONTROL: '7.5-L1', STOP_INTERSECTION_E: '7.5-E1', STOP_INTERSECTION_D: '7.5-D1', STOP_EARLY: '7.5-L2',
+  // 8 · cambio de sentido
+  OBS_UTURN: '8.1-L1', UTURN_BAN_L: '8.3-L1', UTURN_BAN_D: '8.3-D1',
+  // 9 · paradas y estacionamientos
+  OBS_PARK: '9.1-L1', STOP_PROHIBITED_D: '9.3-D1', STOP_PROHIBITED_L: '9.3-L1',
+  PARK_GAP_E: '9.4-E1', PARK_GAP_D: '9.4-D2', DOOR_OBSTRUCT: '9.4-E4', REVERSE_D: '9.4-D6', REVERSE_L: '9.4-L4', PARK_OBLIQUE: '9.4-L5',
+  LEAVE_BRAKE: '9.4-L6', LEAVE_GEAR: '9.4-L7', LEAVE_ENGINE: '9.4-L9', DOOR_NOLOOK: '9.4-L10',
+  // 11 · señales
+  AGENT_E: '11.1-E1', AGENT_D: '11.1-D1', AGENT_L: '11.1-L1',
+  RED: '11.3-E1', AMBER: '11.3-D3', GREEN_WAIT_D: '11.3-D2', GREEN_WAIT_L: '11.3-L2',
+  YIELD: '11.4-E1', NO_ENTRY: '11.4-E2', MANDATORY: '11.4-E5', OTHER_BAN: '11.4-D1',
+  SOLID_OVT: '11.5.1-E1', SOLID_OPP: '11.5.1-E2', SOLID_SAME: '11.5.1-D1', DASHED_L: '11.5.1-L1',
+  PED_E: '11.5.2-E1', PED_D: '11.5.2-D1', STOP_LINE: '11.5.2-L1', CROSSING_STOPPED: '11.5.2-L2',
+  RESERVED: '11.5.3-E4', ARROW: '11.5.3-D2',
+  // 12 · luces
+  LIGHTS_E: '12.1-E1', POSITION: '12.2-L1', LOW_BEAM: '12.3-L1', DAZZLE: '12.4-E1', HIGH_URBAN: '12.4-L2', FOG_MISUSE: '12.5-L1', FOG_MISSING: '12.5-L2', HAZARD: '12.6-L1',
+  // 13 · mandos
+  START_IN_GEAR: '13.1.1-L1', CLUTCH_COAST: '13.1.2-L1', ABRUPT_BRAKE: '13.1.3-L1', THROTTLE_JERK: '13.1.4-L1',
+  PB_OSTENSIBLE: '13.1.5-D1', WRONG_GEAR: '13.1.5-L1', NEUTRAL_BEFORE_STOP: '13.1.5-L2', STALL_GEAR: '13.1.5-L4',
+  PB_DRIVING: '13.1.6-L1', STALL_PB_REPEAT: '13.1.6-D1', STALL_PB: '13.1.6-L2',
+  ABRUPT_STEER: '13.1.7-L3', LANE_WANDER: '13.1.7-L2', INEFFICIENT: '13.1.8-L1',
+  CLUTCH_BEFORE_BRAKE: '13.2.1-L1', STALL_BRAKE: '13.2.1-L2',
+  ROLLBACK: '13.2.2-E1', STALL_START: '13.2.2-L1', REV_IDLE: '13.2.2-L2', JERKY_START: '13.2.2-L3',
+  GRIND: '13.2.3-L2', CLUTCH_TURN_D: '13.2.4-D1', CLUTCH_TURN_L: '13.2.4-L1', BRAKE_TURN_D: '13.2.5-D1', BRAKE_TURN_L: '13.2.5-L1', THROTTLE_SHIFT: '13.2.6-L1',
+  // 14 · accesorios
+  WIPERS_E: '14.1-E1', WIPERS_L: '14.1-L1', HORN_E: '14.2-E1', HORN_MISUSE: '14.2-L2', SAFETY_E: '14.3-E1', DOOR_START: '14.3-L3', DEMIST_E: '14.4-E1', DEMIST_L: '14.4-L1',
+  // 15 · durante la prueba
+  CRASH: '15.1.1-E1', EVASIVE: '15.1.2-E1', LOW_VIS: '15.1.3-E1', LOSS: '15.1.4-E1', INTERVENTION: '15.1.6-E1', CURB_FRONT: '15.2-E1', CURB_REAR: '15.2-L1', IGNORED_INSTRUCTIONS: '15.3-E1',
+  // 1
+  CHECK_FAILED: '1.1-L1',
+} as const;

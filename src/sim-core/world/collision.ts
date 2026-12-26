@@ -20,7 +20,7 @@ export type ObstacleKind = 'building' | 'wall' | 'curb';
 
 export interface ContactEvent {
   readonly type: 'COLLISION' | 'PEDESTRIAN_HIT';
-  readonly kind: ObstacleKind | 'pedestrian';
+  readonly kind: ObstacleKind | 'pedestrian' | 'vehicle';
   readonly obstacleId: number;
   /** Velocidad de aproximación en la normal del contacto (m/s). */
   readonly speed: number;

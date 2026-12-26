@@ -15,6 +15,12 @@ export default function HomePage() {
       <h1>Zaragoza DriveSim</h1>
       <p>Hito M0 · verificación de despliegue y capacidades del navegador. Simulador no implementado aún.</p>
       <p>
+        <a href="#/exam">Simulacro de examen →</a> examinador virtual, recorrido de ≥ 25 min e informe (formativo, no oficial)
+        <br />
+        <a href="#/practice">Prácticas guiadas →</a> lecciones con criterios medibles
+        <br />
+        <a href="#/history">Historial y copias de seguridad →</a> resultados, estadísticas y progreso (todo queda en este navegador)
+        <br />
         <a href="#/lab">Banco de pruebas de conducción (S-06) →</a> para probar el embrague, el calado y el arranque en pendiente con el teclado.
       </p>
       <p>

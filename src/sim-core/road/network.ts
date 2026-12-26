@@ -1,6 +1,6 @@
 import { angleDiff, bezierBetween, Polyline, segmentIntersection } from './geometry.ts';
-import { SIGN_CODES } from './types.ts';
-import type { ConnectionData, ControlData, CrossingData, EdgeData, LaneData, RoadData, SignData, Vec2 } from './types.ts';
+import { signEffect } from './catalog.ts';
+import type { ConnectionData, ControlData, CrossingData, EdgeData, LaneData, LaneNeighbor, LaneSide, MarkingData, Maneuver, RoadData, SignData, Vec2 } from './types.ts';
 
 export interface LaneRef {
   readonly data: LaneData;
@@ -65,6 +65,7 @@ export class RoadNetwork {
   private readonly from = new Map<string, ConnRef[]>();
   private readonly to = new Map<string, ConnRef[]>();
   private readonly signsByLane = new Map<string, SignData[]>();
+  private readonly markingsByLane = new Map<string, MarkingData[]>();
   private readonly grid = new Map<number, Array<{ kind: 'lane' | 'connection'; id: string }>>();
   private conflictList: Conflict[] | null = null;
   private conflictsByConn = new Map<string, Conflict[]>();
@@ -84,6 +85,12 @@ export class RoadNetwork {
       else list.push(s);
     }
     for (const list of this.signsByLane.values()) list.sort((a, b) => a.s - b.s);
+    for (const m of data.markings) {
+      if (m.laneId === undefined) continue;
+      const list = this.markingsByLane.get(m.laneId);
+      if (list === undefined) this.markingsByLane.set(m.laneId, [m]);
+      else list.push(m);
+    }
 
     for (const c of data.connections) {
       const fromLane = this.lanes.get(c.from);
@@ -173,9 +180,86 @@ export class RoadNetwork {
     let limit = inheritedKmh ?? (lane.edge.zone30 === true ? 30 : lane.edge.limitKmh);
     for (const sign of this.signsOnLane(laneId)) {
       if (sign.s > s) break;
-      if (sign.code === SIGN_CODES.SPEED_LIMIT && sign.value !== undefined) limit = sign.value;
+      const eff = signEffect(sign.code);
+      if (eff?.kind === 'speed-limit' && sign.value !== undefined) limit = sign.value;
+      else if (eff?.kind === 'end-speed-limit' || eff?.kind === 'end-all') limit = lane.edge.zone30 === true ? 30 : lane.edge.limitKmh;
     }
     return limit;
+  }
+
+  // ---------------------------------------------------------------- Fase 3b: vecinos, marcas y señales de reglamentación
+
+  /** Carril contiguo por el lado indicado (respecto al sentido de la marcha del carril `laneId`), si lo hay. */
+  neighbor(laneId: string, side: LaneSide): LaneNeighbor | undefined {
+    return this.lanes.get(laneId)?.data.neighbors?.[side];
+  }
+
+  /** Línea longitudinal que hay a un lado del carril en la posición `s`: continua (prevalece si se solapan), discontinua o ninguna. */
+  lineAt(laneId: string, side: LaneSide, s: number): 'solid' | 'dashed' | 'none' {
+    let found: 'dashed' | 'none' = 'none';
+    for (const m of this.markingsByLane.get(laneId) ?? []) {
+      if ((m.kind !== 'solid-line' && m.kind !== 'dashed-line') || m.side !== side) continue;
+      if (s < (m.s ?? 0) || s > (m.s1 ?? Infinity)) continue;
+      if (m.kind === 'solid-line') return 'solid';
+      found = 'dashed';
+    }
+    return found;
+  }
+
+  /** Unión de los movimientos permitidos por las flechas del carril, o `null` si no tiene flechas (sin restricción). */
+  arrowManeuvers(laneId: string): ReadonlySet<Maneuver> | null {
+    let set: Set<Maneuver> | null = null;
+    for (const m of this.markingsByLane.get(laneId) ?? []) {
+      if (m.kind !== 'arrow' || m.maneuvers === undefined) continue;
+      set ??= new Set();
+      for (const x of m.maneuvers) set.add(x);
+    }
+    return set;
+  }
+
+  /** ¿Está `s` dentro de una parada de autobús marcada en el carril? */
+  busStopAt(laneId: string, s: number): boolean {
+    return (this.markingsByLane.get(laneId) ?? []).some((m) => m.kind === 'bus-stop' && s >= (m.s ?? 0) && s <= (m.s1 ?? Infinity));
+  }
+
+  /**
+   * Prohibiciones en vigor en la posición `s` del carril: las de las señales ya pasadas en el carril, hasta una señal de fin o hasta el final del
+   * carril (una intersección las interrumpe: 🟡 hipótesis coherente con el límite de velocidad, ver `rule-engine.md`).
+   */
+  restrictionsAt(laneId: string, s: number): { noOvertaking: string | null; noStopping: string | null; noParking: string | null } {
+    const r = { noOvertaking: null as string | null, noStopping: null as string | null, noParking: null as string | null };
+    for (const sign of this.signsOnLane(laneId)) {
+      if (sign.s > s) break;
+      const e = signEffect(sign.code);
+      if (e === undefined) continue;
+      if (e.kind === 'no-overtaking') r.noOvertaking = sign.code;
+      else if (e.kind === 'end-no-overtaking') r.noOvertaking = null;
+      else if (e.kind === 'no-stopping') {
+        r.noParking = sign.code;
+        if (!e.parkingOnly) r.noStopping = sign.code;
+      } else if (e.kind === 'end-all') {
+        r.noOvertaking = null;
+        r.noStopping = null;
+        r.noParking = null;
+      }
+    }
+    return r;
+  }
+
+  /** Reglas de la intersección a la que llega el carril: giros prohibidos (maniobra → código de la señal) y direcciones obligatorias (unión). */
+  junctionRules(laneId: string): { noTurn: ReadonlyMap<Maneuver, string>; mandatory: { allowed: ReadonlySet<Maneuver>; codes: readonly string[] } | null } {
+    const noTurn = new Map<Maneuver, string>();
+    let mandatory: { allowed: Set<Maneuver>; codes: string[] } | null = null;
+    for (const sign of this.signsOnLane(laneId)) {
+      const e = signEffect(sign.code);
+      if (e?.kind === 'no-turn') noTurn.set(e.maneuver, sign.code);
+      else if (e?.kind === 'mandatory') {
+        mandatory ??= { allowed: new Set(), codes: [] };
+        for (const m of e.maneuvers) mandatory.allowed.add(m);
+        mandatory.codes.push(sign.code);
+      }
+    }
+    return { noTurn, mandatory };
   }
 
   // ---------------------------------------------------------------- conflictos y prioridades
@@ -277,12 +361,12 @@ export class RoadNetwork {
    * hay jerarquía (se resuelve por la regla de la derecha, `rightOfWay`). Los semáforos no entran aquí: sus fases evitan los conflictos
    * (el validador lo comprueba) salvo los giros permisivos, que ceden.
    */
-  staticPriority(aId: string, bId: string): -1 | 0 | 1 {
+  staticPriority(aId: string, bId: string, flashing?: FlashingFn): -1 | 0 | 1 {
     const a = this.connections.get(aId);
     const b = this.connections.get(bId);
     if (a === undefined || b === undefined) return 0;
-    const ra = controlRank(a.data.control, a.data.permissive === true);
-    const rb = controlRank(b.data.control, b.data.permissive === true);
+    const ra = controlRank(effectiveControl(a, flashing), a.data.permissive === true && !flashing?.(a));
+    const rb = controlRank(effectiveControl(b, flashing), b.data.permissive === true && !flashing?.(b));
     return ra === rb ? 0 : ra < rb ? 1 : -1;
   }
 
@@ -301,8 +385,8 @@ export class RoadNetwork {
    * movimientos (los que circulan en sentido contrario o por su derecha); y si tampoco, la regla de la derecha. 🟡 La regla del giro a la
    * izquierda se contrasta con el Reglamento General de Circulación en la Fase 5.
    */
-  mustYield(c: Conflict): boolean {
-    const p = this.staticPriority(c.a, c.b);
+  mustYield(c: Conflict, flashing?: FlashingFn): boolean {
+    const p = this.staticPriority(c.a, c.b, flashing);
     if (p !== 0) return p === -1;
     const a = this.connections.get(c.a);
     const b = this.connections.get(c.b);
@@ -313,6 +397,15 @@ export class RoadNetwork {
     }
     return this.aYieldsToRight(c);
   }
+}
+
+/** ¿Está el semáforo de este movimiento en ámbar intermitente? (lo decide el `SignalSystem`; la red no conoce el tiempo). */
+export type FlashingFn = (c: ConnRef) => boolean;
+
+/** Control que rige un movimiento: el de su semáforo, o `flashingControl` (por defecto, ninguno) si el semáforo parpadea. */
+function effectiveControl(c: ConnRef, flashing?: FlashingFn): ControlData {
+  if (c.data.control.kind === 'signal' && flashing?.(c) === true) return c.data.flashingControl ?? { kind: 'none' };
+  return c.data.control;
 }
 
 /** 0 = máxima prioridad. Un semáforo verde manda sobre lo que no es semáforo; un giro permisivo cede como un «ceda». */

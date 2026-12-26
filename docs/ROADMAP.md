@@ -123,6 +123,49 @@ Tareas: T1-01 pipeline S0–S2 · T1-02 edificios y suelo · T1-03 empaquetado y
 | Pipeline S2/S5 (datos reales) y `data-v0.2.0` | **✘ no hecho**: solo hay `data/test/test-town.road.json` (sintético). Necesita la Fase 1 y las fuentes reales |
 | HUD de límite y señal actual | ✔ en `#/lab` (modo «Pueblo») |
 
+### Fase 3b — Reglas de conducción restantes (12/12/2026)
+Cierra los huecos detectados en la auditoría de la Fase 3 (`docs/research/AUDIT_FASE3.md`). Decisión: ADR-0013. **Probada en Node con una red SINTÉTICA (la avenida); no hay datos reales ni render 3D.**
+
+| Elemento | Estado |
+|---|---|
+| Ámbar con distancia de frenado y ámbar intermitente | ✔ criterio ITE 🟡 |
+| Líneas continuas/discontinuas, mantenimiento del carril, cambios de carril (intermitente y hueco) | ✔ |
+| Adelantamientos (señal, línea continua, intersección, paso, tráfico de frente) | ✔ umbrales 🟡 |
+| Distancia de seguridad, intermitentes en giros y salidas de glorieta | ✔ umbrales 🟡 |
+| Señales de prohibición y obligación, flechas, entrada prohibida | ✔ numeración anterior a la reforma de 2025 🟡 |
+| Paradas, estacionamiento, parada de bus, carriles bus/bici, intersección bloqueada | ✔ umbrales 🟡 |
+| Peatón que espera, ciclista en el paso, separación a ciclistas | ✔ |
+| Incorporación (carril que acaba) | ✔ (etiquetada `cross`, ver ADR-0013) |
+| Validación de datos nuevos y avenida sintética | ✔ `data/test/test-avenue.road.json` |
+
+**Criterios de aceptación de la 3b:** una prueba positiva y una negativa por regla ✔ · 20 mutaciones deliberadas de los detectores, 20 detectadas ✔ · la Fase 3 sin regresiones (269 pruebas previas en verde) ✔ · CI completo (typecheck, 325 pruebas, build, verificación del `dist`) ✔ · **numeración de señales y umbrales 🟡 contrastados con el reglamento/DGT: pendiente**.
+
+**Sigue sin hacerse** (lista completa en `rule-engine.md`): observación y otras conductas no observables, glorietas multicarril, semáforos actuados y de ciclistas, vehículos prioritarios, prioridad de ciclistas en giros, datos reales.
+
+### Fase 4 — Tráfico autónomo y peatones (13/12/2026)
+Decisión: ADR-0014. **Probada en Node con una malla SINTÉTICA; no hay render, no se ha medido en navegador y no hay datos reales.**
+
+| Elemento | Estado |
+|---|---|
+| IDM + MOBIL, conductores heterogéneos | ✔ |
+| Controles: semáforo (ámbar con el criterio de `AMBER_RUN`), STOP, ceda, prioridad, glorieta | ✔ |
+| Reservas de conflicto, «no entrar si no se puede salir», cola sobre pasos, cortesía | ✔ |
+| Cambios de carril con intermitente, sin líneas continuas y con hueco | ✔ (solo probados en la avenida) |
+| Peatones: grafo, cruce en verde, reclamación del paso, escenarios para el examen | ✔ |
+| Aparición/eliminación (extremos y anillo alrededor del jugador), densidad configurable | ✔ |
+| Gobernador de rendimiento (escala de degradación) | ✔ (probado con reloj falso) |
+| El jugador como vehículo externo | ✔ (solo pose) |
+| **Tráfico y peatones instanciados en el render / `#/lab`** | ✘ (no existe render) |
+| Autobuses, ciclistas, motos, emergencias, adelantamientos de la IA | ✘ |
+| S-08 / S-09 en navegador | ✘ pendiente |
+
+**Criterios de aceptación**
+1. *10 min con ≥ 200 agentes sin bloqueo ni colisiones entre IA*: ✔ en CI con la semilla 11 (`acceptance.test.ts`); **no** demostrado para todas las semillas (ver ADR-0014: en versiones previas, 1 de cada 5–10 semillas mostraba un contacto breve en la glorieta o una espera de 180 s; **campaña de la versión final ejecutada el 18/12/2026: 13 semillas, 0 choques/atropellos/infracciones, 12 limpias y 1 con una espera de 180 s en un STOP: ver ADR-0014**).
+2. *Presupuesto de CPU*: ✔ en Node (≈ 0,8 ms con 200 vehículos + 100 peatones frente a 3 + 1 ms); **no medido en navegador**.
+3. *Ninguna infracción de la IA detectada por el evaluador*: ✔ en CI con la semilla 11 (0 eventos sobre 200 vehículos en 600 s); el evaluador es el `RuleEngine` de la Fase 3/3b, con todos sus umbrales 🟡.
+4. *Escala de degradación implementada*: ✔.
+
+
 **Criterios de aceptación (sobre la red sintética):** sin carriles huérfanos ✔ · 100 % de señales asignadas a carril (16/16) ✔ · fases semafóricas sin conflictos simultáneos ✔ · `RuleEngine` pasa los escenarios STOP/ceda/semáforo/glorieta ✔. **No demuestran nada sobre Zaragoza:** la red es de juguete.
 
 ## Fase 4 — Tráfico autónomo y peatones → **M2**
@@ -149,6 +192,24 @@ Tareas: T1-01 pipeline S0–S2 · T1-02 edificios y suelo · T1-03 empaquetado y
 | **Pruebas** | Trazas sintéticas y reales grabadas. |
 | **Entregables** | `rulesVersion dgt-2026-12`; informe imprimible. |
 
+**Estado de la Fase 5 (20/12/2026): evaluador con el catálogo COMPLETO de 322 faltas, implementado y probado en Node y en `#/lab` (pueblo y malla con tráfico). Gravedades de una guía de terceros (DGT 2019), NO verificadas contra el PDF oficial (S-12 abierto). ADR-0015 y ADR-0016.**
+
+| Elemento | Estado |
+|---|---|
+| `Evaluator` con detectores, fusión de repeticiones, escalada, baremo e informe | ✔ |
+| Catálogo de 82 claves / 322 faltas (guía de terceros) con `status` confirmado / guía y `coverage` | ✔ — **S-12 sin cerrar**: sin contraste con el PDF, sin `sha256` |
+| Faltas detectadas con un golden cada una | **120 de 296 aplicables (41 %)**; 8 más por eventos del examinador; **168 sin soportar** (motivo en `docs/modules/dgt-fault-coverage.md`); 26 no aplican al B |
+| Entradas del laboratorio: mandos, intermitentes, mirada (J/L), luces, accesorios, cinturón, puerta, espejos, entorno | ✔ |
+| Contacto jugador–vehículo (accidente con la IA) | ✔ solo detección, sin respuesta física |
+| Informe JSON + HTML imprimible con aviso no oficial, doble veredicto, cobertura y lo no evaluado | ✔ |
+| Persistencia en IndexedDB del informe | ✘ (Fase 6) |
+| Examinador virtual, agentes, cámara de cabeza real | ✘ (Fase 6 / render 3D) |
+| Modelos de maniobra (adelantamiento, estacionamiento, cambio de sentido), vías interurbanas, túneles… para las 168 sin soportar | ✘ |
+
+**Criterios de aceptación de la Fase 5:** *golden files de todas las reglas implementadas* ✔ (un golden por falta detectada; los 29 tipos de evento; **40/40 mutaciones** con `npm run evaluator:mutate`) · *informe con evidencias* ✔ · *concordancia ≥ 85 % en revisión humana* **✘ no medida** · *`rulesVersion dgt-2026-12`* ✔ (transcripción parcial) · *informe imprimible* ✔. **«Todos los criterios detectables e implementados» NO se cumple: 41 % de las faltas aplicables.**
+
+> **Pendientes y verificaciones abiertas (S-12, S-10, S-13…): [`PENDING.md`](PENDING.md).**
+
 ## Fase 6 — Prácticas y exámenes → **M3**
 | Campo | Contenido |
 |---|---|
@@ -160,6 +221,23 @@ Tareas: T1-01 pipeline S0–S2 · T1-02 edificios y suelo · T1-03 empaquetado y
 | **Criterios de aceptación** | Examen completo de ≥ 25 min con informe; copia de seguridad restaurable; lecciones con criterios de superación medibles. |
 | **Pruebas** | E2E de examen; migraciones. |
 | **Entregables** | M3. |
+
+**Estado de la Fase 6 (20/12/2026): implementada y probada en Node (examen completo de ≥ 25 min con el motor de reglas y el evaluador reales, persistencia, copias, lecciones); NO probada en navegadores. ADR-0017 y ADR-0018.**
+
+| Elemento | Estado |
+|---|---|
+| Examinador virtual con texto y voz (`speechSynthesis`) | ✔ lógica y voz probadas con dobles; **S-13 sin verificar en navegadores** |
+| Rutas de examen (3 de ≥ 25 min + 1 corta no oficial) | ✔ |
+| Examen completo de ≥ 25 min con informe | ✔ en Node con un **conductor cinemático sin tráfico**; ✘ con tráfico/peatones/física durante 25 min; ✘ en navegador |
+| Lecciones con criterios de superación medibles | ✔ 8 lecciones (sin estacionamiento: no hay plazas en la red sintética) |
+| Historial, estadísticas y progreso | ✔ |
+| IndexedDB + copia de seguridad restaurable (checksum, fusión, versión) | ✔ en Node (`fake-indexeddb`); **S-10 sin verificar en navegadores** |
+| Migraciones | ✔ mecanismo probado; **no existe ninguna migración real** (v1 es el primer esquema) |
+| Páginas `#/exam`, `#/practice`, `#/history` | ✔ se renderizan sin errores (SSR); ✘ no abiertas en un navegador |
+| Agentes de tráfico (11.1), estacionamiento, cambio de sentido en el examen | ✘ |
+| Faltas del catálogo sin soportar (168) y verificación con el PDF (S-12) | ✘ (ver `PENDING.md`) |
+
+**Criterios de aceptación:** *examen completo de ≥ 25 min con informe* ✔ (Node, robot) · *copia de seguridad restaurable* ✔ (ida y vuelta exacta en Node; no entre navegadores reales) · *lecciones con criterios medibles* ✔. **Pruebas:** *E2E de examen* ✔ (arnés) · *migraciones* ✔ solo el mecanismo.
 
 ## Fase 7 — Expansión progresiva
 | Campo | Contenido |

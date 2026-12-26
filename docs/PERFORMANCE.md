@@ -33,3 +33,14 @@ Física y simulación en **worker** con paso fijo; render interpolado; **instanc
 
 ## 6. Registro de resultados
 Tabla fechada por commit y equipo en este documento (pendiente de la primera medición).
+
+## Mediciones de la Fase 4 (tráfico y peatones) — Node, malla sintética
+⚠ Medidas en **Node** (no en un navegador ni en un worker), sobre la malla sintética de 30 cruces, con la máquina de desarrollo. Son una cota inferior del coste real en un worker de navegador; **S-08 y S-09 siguen pendientes** de ejecutarse allí.
+
+| Escenario | Coste medio por paso (20 Hz) | Presupuesto 🟡 |
+|---|---|---|
+| 200 vehículos, sin peatones | ≈ 0,3–0,4 ms | ≤ 3 ms |
+| 200 vehículos + 100 peatones | ≈ 0,75–0,85 ms | ≤ 3 ms tráfico + ≤ 1 ms peatones |
+| 200 vehículos + 150 peatones | se imprime en `acceptance.test.ts` (`[rendimiento] …`) y se exige < 3 ms de media y < 6 ms en el percentil 95 | — |
+
+El **gobernador** (`traffic/governor.ts`) reduce el objetivo de vehículos y peatones, apaga los cambios de carril y reduce el radio de detalle cuando la media móvil del coste supera el presupuesto de forma sostenida (5 niveles; ver ADR-0014). Probado con un reloj de coste falso; no se ha observado en ejecución real porque en Node el coste nunca se acerca al presupuesto.

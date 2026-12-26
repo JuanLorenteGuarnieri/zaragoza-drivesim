@@ -1,5 +1,11 @@
 # Módulo: evaluador de conducción (criterios DGT)
 
+> **Estado de la implementación (20/12/2026) — ADR-0015 y ADR-0016.** `src/sim-core/evaluator/` (`Evaluator`, detectores `detect-*.ts`, catálogo de **322 faltas / 82 claves**, baremo) e informe en `src/report/`. **Las gravedades proceden de una guía de terceros (https://misfaltasdeconducir.com/guia-fallos), que dice basarse en el documento de la DGT de septiembre de 2019; NO están verificadas contra el PDF oficial ni se ha confirmado la versión de diciembre de 2026.** Solo 13 filas (`status: 'confirmed'`) coinciden además con las clasificaciones del documento oficial de §3. El informe muestra dos veredictos (todas las faltas / solo las confirmadas).
+>
+> **Cobertura (medida con un golden por falta): 120 detectadas + 8 por eventos del examinador, de las 296 que aplican al B (41 %); 168 sin soportar (con motivo) y 26 que no aplican** → `docs/modules/dgt-fault-coverage.md` (`npm run rules:coverage`).
+>
+> Cómo cerrar S-12: abrir el PDF oficial, contrastar cada fila (la extracción está en `data/rules/dgt/guia-fallos-extraccion.txt`), corregir las diferencias en `src/sim-core/evaluator/fault-catalog.ts`, rellenar `source.sha256` y `retrievedAt`, resolver la discrepancia del calado (13.1.2 en §3 frente a 13.1.5/13.2.1/13.2.2/13.1.6 en la guía) y `npm run rules:emit && npm run rules:coverage && npm test`.
+
 **Fuente normativa:** *Criterios de calificación* de la DGT, **versión de diciembre de 2026**, publicada en la página "Examen práctico en vías abiertas" (actualizada el 01/12/2026) 🟢. Webs de autoescuelas que citan "marzo de 2026" quedan **superadas**: no usarlas como fuente.
 
 > **Aviso obligatorio (UI e informes):** el evaluador es una herramienta formativa. **No es una certificación ni sustituye al examen oficial** ni a un examinador de tráfico. El resultado es una estimación basada en criterios públicos.
@@ -71,3 +77,28 @@ interface Incident {
 
 ## 8. Pruebas
 Trazas sintéticas con resultado esperado (*golden files*) por regla: STOP sin detenerse, semáforo rojo, exceso 15/25/35 km/h, calado ×3, bordillo, glorieta en sentido contrario, peatón en paso; y un recorrido limpio sin incidencias. Ver `TEST_PLAN.md`.
+
+## 9. Implementación (Fases 5 y 5b)
+```
+RuleEngine ─ ruleEvents ─┐
+tren motriz ─ calado ────┤
+colisiones ─ contactos ──┤                                       ┌ eventsDetector   (29 eventos, calado por causa, contactos)
+estado + mandos + vía ───┼→ EvaluationFrame → Evaluator.observe ─┼ heuristicsDetector (evasiva, pérdida de dominio, freno de mano)
+mirada ──────────────────┤                    ↑ EVALUATOR_THRESHOLDS ┼ controlsDetector (sección 13)
+instalación / entorno ───┤                    ↑ catálogo 322 faltas  ┼ contextDetector  (observación, incorporación, intermitentes, adaptación…)
+equipo (luces, limpia…) ─┤                                       ├ installationDetector / equipmentDetector
+examinador / agentes ────┘                                       └ examinerDetector (eventos de la Fase 6)
+                                  → Incident[] (fusión + escalada) → finish() → ExamReport → renderReportHtml()
+```
+- **Fusión**: misma familia (`group`) + discriminador (paso, movimiento, otro vehículo) dentro de `mergeSeconds` = una incidencia (`occurrences`), con la gravedad máxima alcanzada. Calado: sin fusión (excepto los sucesivos con el freno de mano, que escalan a D).
+- **Exceso de velocidad** (🟢): ≤ 10 → nada; > 10 y ≤ 20 → L; > 20 y ≤ 30 → D; > 30 → E (desigualdad estricta).
+- **Calado** por causa: freno de mano puesto (13.1.6), frenar sin embrague (13.2.1), marcha inadecuada (13.1.5), o arranque (13.2.2). Todas L.
+- **Observación** (cámara de cabeza, J/L en el laboratorio): L por no mirar antes de un desplazamiento (5.1), un giro (7.1), una incorporación (3.1) o abrir la puerta (9.4).
+- **Intermitentes en giros** (7.2): omitido, contrario, tardío (< 2 s), excesivo (> 12 s), no mantenido y no extinguido; en incorporaciones (3.2): omitido, contrario, tardío y no extinguido.
+- **Mandos** (13.x): embrague pisado rodando, frenada brusca, acelerador a golpes, marcha inadecuada, punto muerto antes de detenerse, volante brusco, embrague antes que freno, retroceso > 0,5 m, aceleraciones en vacío, arranque a saltos, rascadas, embrague/freno en curva, acelerador al cambiar, conducción eficiente (al final).
+- **Instalación y accesorios**: cinturón (E/L), espejos, puerta; luces según el entorno con escalada de L a E (12.1), antiniebla, emergencia, carretera (deslumbramiento E / en poblado L), limpiaparabrisas, desempañado/parasol, claxon sin motivo.
+- **Contexto**: conducción anormalmente lenta, paradas sin causa, no reanudar ante el verde, parada dentro del cruce o antes de la línea, marcha atrás > 15 m, puerta (freno, marcha, motor, observación, obstaculizar), velocidad en giros.
+- **Accidente con la IA**: `vehicle-contact.ts` detecta el solapamiento de cajas; sin respuesta física.
+
+## 10. Qué NO evalúa todavía
+168 faltas necesitan modelos que el simulador no tiene (cada una indica el motivo en `docs/modules/dgt-fault-coverage.md`): adelantamientos completos y ser adelantado, estacionamiento en batería y cambio de sentido como maniobras, carriles interurbanos / reversibles, túneles, señalización variable y barreras, semáforos especiales, cebreados y cuadrículas amarillas, cesiones con prioridad a vehículos / ciclistas / peatones, vehículos prioritarios, posición de manos y confusión de pedales. 8 faltas dependen del examinador virtual y de los agentes (Fase 6). La concordancia con examinadores humanos **no está medida**.

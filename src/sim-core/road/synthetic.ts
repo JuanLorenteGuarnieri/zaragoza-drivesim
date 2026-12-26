@@ -1,5 +1,5 @@
 import { angleDiff, arcPoints } from './geometry.ts';
-import type { ConnectionData, ControlData, CrossingData, EdgeData, FunctionalClass, LaneData, MarkingData, Maneuver, NodeData, RoadData, SignalPlanData, SignData, Vec2 } from './types.ts';
+import type { ConnectionData, ControlData, CrossingData, EdgeData, FunctionalClass, LaneData, MarkingData, Maneuver, NodeData, PedestrianGraphData, RoadData, SignalPlanData, SignData, Vec2 } from './types.ts';
 import { SIGN_CODES } from './types.ts';
 
 /**
@@ -10,21 +10,21 @@ import { SIGN_CODES } from './types.ts';
  *   x =  250  GLORIETA de 4 ramales (anillo antihorario, radio 12 m)
  * Límites: 50 km/h (R-301 al inicio de la calle) y zona 30 en el ramal sur del cruce semaforizado.
  */
-const LANE_W = 3.2;
-const BOX = 8; // semilado de la caja de un cruce
+export const LANE_W = 3.2;
+export const BOX = 8; // semilado de la caja de un cruce
 const CW_OFFSET = 3; // el paso de peatones queda a BOX + 3 m del centro
-const STOP_OFFSET = 5.5; // línea de detención antes del paso de peatones
+export const STOP_OFFSET = 5.5; // línea de detención antes del paso de peatones
 const RB_CENTER: Vec2 = [250, 0];
 const RB_R = 12;
 const RB_ARM = 15;
 
-type Leg = 'E' | 'N' | 'W' | 'S';
+export type Leg = 'E' | 'N' | 'W' | 'S';
 const LEG_ANGLE: Record<Leg, number> = { E: 0, N: Math.PI / 2, W: Math.PI, S: -Math.PI / 2 };
 const LEGS: readonly Leg[] = ['E', 'N', 'W', 'S'];
 /** Ángulos crecientes de los ramales de la glorieta (para los arcos del anillo antihorario). */
 const ARC_ANGLE: Record<Leg, number> = { E: 0, N: Math.PI / 2, W: Math.PI, S: (3 * Math.PI) / 2 };
 
-class Builder {
+export class Builder {
   nodes: NodeData[] = [];
   edges: EdgeData[] = [];
   lanes: LaneData[] = [];
@@ -33,6 +33,7 @@ class Builder {
   markings: MarkingData[] = [];
   crossings: CrossingData[] = [];
   plans: SignalPlanData[] = [];
+  pedGraph: PedestrianGraphData | undefined = undefined;
   private nSign = 0;
   private nMark = 0;
 
@@ -124,7 +125,7 @@ class Builder {
   }
 
   build(name: string): RoadData {
-    return { schemaVersion: 1, name, nodes: this.nodes, edges: this.edges, lanes: this.lanes, connections: this.connections, signs: this.signs, markings: this.markings, crossings: this.crossings, signalPlans: this.plans };
+    return { schemaVersion: 1, name, nodes: this.nodes, edges: this.edges, lanes: this.lanes, connections: this.connections, signs: this.signs, markings: this.markings, crossings: this.crossings, signalPlans: this.plans, ...(this.pedGraph !== undefined ? { pedestrianGraph: this.pedGraph } : {}) };
   }
 }
 

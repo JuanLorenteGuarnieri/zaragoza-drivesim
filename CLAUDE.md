@@ -8,7 +8,7 @@ Rol: arquitecto/ingeniero senior de simulación web 3D, TypeScript y GIS. Priori
 - `src/sim-core` **sin DOM/React/render** (ADR-0004). Paso fijo; sin `SharedArrayBuffer`.
 - No incluir datos geográficos originales ni sectores reales en git. Respetar licencias y atribuciones (`docs/DATA_SOURCES.md`).
 - La evaluación **no** es certificación oficial; el aviso debe mostrarse.
-- Criterios DGT: usar solo el documento oficial vigente (hoy: diciembre 2026). No inferir columnas E/D/L del texto aplanado del PDF.
+- Criterios DGT: usar solo el documento oficial vigente (hoy: diciembre 2026). No inferir columnas E/D/L del texto aplanado del PDF: toda regla sin verificar es `provisional` y el informe lo dice (ADR-0015).
 
 ## Honestidad técnica
 - No afirmes que una prueba, build o despliegue se ha ejecutado si no se ejecutó. Distingue *demostrado* de *hipótesis*.
@@ -23,6 +23,10 @@ npm run typecheck    # tsc (sim-core sin DOM + app)
 npm test             # vitest
 npm run build        # producción (base según entorno)
 npm run verify:dist  # verifica rutas/recursos del build
+npm run rules:validate / rules:emit   # valida / emite data/rules/dgt/*.json desde el código
+npm run rules:coverage                # regenera docs/modules/dgt-fault-coverage.md
+npm run evaluator:mutate              # mutaciones deliberadas del evaluador (deben detectarse todas)
+npm run traffic:campaign              # campaña de semillas de la Fase 4
 npm run ci           # todo lo anterior
 ```
 
@@ -31,3 +35,6 @@ npm run ci           # todo lo anterior
 
 ## Dónde mirar
 Arquitectura `docs/ARCHITECTURE.md` · Roadmap/spikes `docs/ROADMAP.md` · Datos `docs/DATA_SOURCES.md` · Física `docs/modules/vehicle-physics.md` · Evaluador `docs/modules/dgt-evaluator.md` · Despliegue `docs/DEPLOYMENT.md`.
+
+## Pendientes
+Lo que no está hecho o no está verificado vive en `docs/PENDING.md` (empezando por S-12: contrastar las normas con el PDF oficial de la DGT). Revisarlo y actualizarlo al cerrar cada fase; no presentar como verificado nada que esté ahí.

@@ -104,11 +104,91 @@ export function validateRoadData(data: RoadData): ValidationReport {
     if (s.code === SIGN_CODES.SPEED_LIMIT && !(s.value !== undefined && s.value >= 5 && s.value <= 120)) err('SIGN_VALUE', `La señal ${s.id} (R-301) necesita un valor entre 5 y 120`, s.id);
   }
 
+  // ---- Fase 3b: vecinos recíprocos y marcas bien formadas
+  const laneById = new Map(data.lanes.map((l) => [l.id, l]));
+  const laneLen = (l: { centerline: readonly (readonly [number, number])[] }): number => {
+    let len = 0;
+    for (let i = 1; i < l.centerline.length; i++) len += Math.hypot(l.centerline[i]![0] - l.centerline[i - 1]![0], l.centerline[i]![1] - l.centerline[i - 1]![1]);
+    return len;
+  };
+  for (const l of data.lanes) {
+    for (const side of ['left', 'right'] as const) {
+      const nb = l.neighbors?.[side];
+      if (nb === undefined) continue;
+      const other = laneById.get(nb.laneId);
+      if (other === undefined) {
+        err('REF_NEIGHBOR', `El carril ${l.id} declara un vecino ${side} inexistente (${nb.laneId})`, l.id);
+        continue;
+      }
+      // el vecino del mismo sentido está al lado opuesto; el del sentido contrario, al mismo lado (se encaran)
+      const back = other.neighbors?.[nb.sameDirection ? (side === 'left' ? 'right' : 'left') : side];
+      if (back === undefined || back.laneId !== l.id || back.sameDirection !== nb.sameDirection) err('NEIGHBOR_ASYMMETRIC', `El vecino ${side} de ${l.id} (${nb.laneId}) no lo declara a su vez como vecino`, l.id);
+    }
+  }
+  for (const m of data.markings) {
+    const needsLane = m.kind === 'solid-line' || m.kind === 'dashed-line' || m.kind === 'arrow' || m.kind === 'bus-stop';
+    if (!needsLane) continue;
+    const lane = m.laneId === undefined ? undefined : laneById.get(m.laneId);
+    if (lane === undefined) {
+      err('MARK_LANE', `La marca ${m.id} (${m.kind}) no está asignada a un carril existente`, m.id);
+      continue;
+    }
+    if ((m.kind === 'solid-line' || m.kind === 'dashed-line') && m.side === undefined) err('MARK_SIDE', `La línea ${m.id} no indica a qué lado del carril está`, m.id);
+    if (m.kind === 'arrow' && (m.maneuvers === undefined || m.maneuvers.length === 0)) err('MARK_ARROW', `La flecha ${m.id} no indica los movimientos que permite`, m.id);
+    const len = laneLen(lane);
+    const s0 = m.s ?? 0;
+    const s1 = m.s1 ?? len;
+    if (s0 < 0 || s1 < s0 || s1 > len + 0.01) err('MARK_RANGE', `La marca ${m.id} abarca [${s0}, ${s1}] m, fuera del carril ${lane.id} (${len.toFixed(1)} m)`, m.id);
+  }
+
+  // ---- Fase 4: grafo peatonal
+  if (data.pedestrianGraph !== undefined) {
+    const g = data.pedestrianGraph;
+    const pn = new Map<string, { x: number; y: number }>();
+    for (const n of g.nodes) {
+      if (pn.has(n.id)) err('DUP_ID', `nodo peatonal: id duplicado ${n.id}`, n.id);
+      pn.set(n.id, n);
+    }
+    const crossingById = new Map(data.crossings.map((c) => [c.id, c]));
+    const parent = new Map<string, string>([...pn.keys()].map((k) => [k, k]));
+    const find = (a: string): string => {
+      let r = a;
+      while (parent.get(r) !== r) r = parent.get(r) as string;
+      return r;
+    };
+    const seenLinks = new Set<string>();
+    for (const l of g.links) {
+      if (seenLinks.has(l.id)) err('DUP_ID', `tramo peatonal: id duplicado ${l.id}`, l.id);
+      seenLinks.add(l.id);
+      const a = pn.get(l.from);
+      const b = pn.get(l.to);
+      if (a === undefined || b === undefined) {
+        err('PED_REF', `El tramo peatonal ${l.id} apunta a un nodo inexistente`, l.id);
+        continue;
+      }
+      parent.set(find(l.from), find(l.to));
+      if (l.kind === 'crossing') {
+        const cr = l.crossingId === undefined ? undefined : crossingById.get(l.crossingId);
+        if (cr === undefined) {
+          err('PED_CROSSING', `El tramo peatonal ${l.id} es un paso pero no referencia un paso de peatones existente`, l.id);
+          continue;
+        }
+        const p0 = cr.geometry[0] as readonly [number, number];
+        const p1 = cr.geometry[cr.geometry.length - 1] as readonly [number, number];
+        const d = (u: { x: number; y: number }, v: readonly [number, number]): number => Math.hypot(u.x - v[0], u.y - v[1]);
+        const ok = (d(a, p0) < 0.6 && d(b, p1) < 0.6) || (d(a, p1) < 0.6 && d(b, p0) < 0.6);
+        if (!ok) err('PED_CROSSING_ENDS', `Los extremos del tramo ${l.id} no coinciden con los del paso ${cr.id}`, l.id);
+      }
+    }
+    const roots = new Set([...pn.keys()].map(find));
+    if (roots.size > 1) warn('PED_DISCONNECTED', `El grafo peatonal tiene ${roots.size} componentes desconectadas`);
+  }
+
   // ---- el resto necesita una red construible
   let conflicts = 0;
   let orphans = 0;
   let signalConflicts = 0;
-  if (errors.length === 0 || errors.every((e) => e.code === 'SIGN_LANE' || e.code === 'SIGN_S' || e.code === 'SIGN_VALUE' || e.code === 'PLAN_TIMING')) {
+  if (errors.length === 0 || errors.every((e) => e.code === 'SIGN_LANE' || e.code === 'SIGN_S' || e.code === 'SIGN_VALUE' || e.code === 'PLAN_TIMING' || e.code === 'REF_NEIGHBOR' || e.code === 'NEIGHBOR_ASYMMETRIC' || e.code.startsWith('MARK_') || e.code.startsWith('PED_'))) {
     let net: RoadNetwork | null = null;
     try {
       net = new RoadNetwork(data);
@@ -129,6 +209,17 @@ export function validateRoadData(data: RoadData): ValidationReport {
           const next = net.connectionsFrom(lane.data.id).some((c) => c.toLane.data.ringOf === lane.data.ringOf);
           if (!next) err('RING_OPEN', `El carril ${lane.data.id} del anillo de ${lane.data.ringOf} no continúa en otro carril del anillo`, lane.data.id);
         }
+      }
+      const flashingGroups = new Set<string>(data.signalPlans.filter((p) => p.mode === 'flashing-amber').flatMap((p) => p.phases.flatMap((ph) => [...ph.green])));
+      // señales de giro prohibido sin ningún movimiento que prohibir; planes intermitentes sin control de respaldo
+      for (const lane of net.lanes.values()) {
+        const outs = net.connectionsFrom(lane.data.id);
+        for (const [m, code] of net.junctionRules(lane.data.id).noTurn) {
+          if (!outs.some((c) => c.data.maneuver === m)) warn('SIGN_NOOP', `El carril ${lane.data.id} lleva ${code} (${m}) pero no tiene ningún movimiento de ese tipo`, lane.data.id);
+        }
+      }
+      for (const c of net.connections.values()) {
+        if (c.data.control.kind === 'signal' && flashingGroups.has(c.data.control.group) && c.data.flashingControl === undefined) warn('FLASHING_NO_FALLBACK', `La conexión ${c.data.id} depende de un plan intermitente y no declara flashingControl (se tratará sin control)`, c.data.id);
       }
       // conexiones
       for (const c of net.connections.values()) {

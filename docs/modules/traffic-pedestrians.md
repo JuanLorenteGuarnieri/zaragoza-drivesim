@@ -1,5 +1,27 @@
 # Módulo: tráfico autónomo y peatones
 
+## Estado de la implementación (Fase 4, 13/12/2026) — ADR-0014
+**Implementado y probado en Node sobre una malla SINTÉTICA** (`road/synthetic-grid.ts`: 30 cruces con semáforos, STOP, ceda, prioridad y una glorieta; 87 pasos de peatones). No hay render, no se ha medido en navegador y no hay datos de Zaragoza.
+
+| Pieza | Fichero | Estado |
+|---|---|---|
+| IDM con conductores heterogéneos | `traffic/idm.ts` | ✔ |
+| MOBIL (seguridad, incentivo, cortesía, sesgo a la derecha) | `traffic/mobil.ts` | ✔ probado en la avenida (carril doble) |
+| Agentes 1-D, planificación, controles (semáforo con criterio de `AMBER_RUN`, STOP, ceda, prioridad, glorieta), reservas de conflicto, cola en pasos, cambios de carril | `traffic/traffic.ts` | ✔ |
+| Peatones (grafo, esperas, cruce en verde, reclamación del paso, escenarios, nivel de detalle) | `traffic/pedestrians.ts` | ✔ |
+| Gobernador de rendimiento (5 niveles, histéresis) | `traffic/governor.ts` | ✔ |
+| Mundo con pasos fijos y salida en `Float32Array` | `traffic/world.ts` | ✔ |
+| Aparición/eliminación por extremos y por anillo alrededor del jugador | `traffic/traffic.ts` | ✔ |
+| El jugador como vehículo externo | `TrafficSystem.setExternal` | ✔ (solo se observa su pose) |
+
+**Diferencias respecto al diseño de este documento**
+- Los agentes son **objetos con campos numéricos**, no SoA; los datos salen en arrays planos. Se pasará a SoA solo si el perfilado en navegador lo exige.
+- **No hay nivel L0 con cuerpo físico (Rapier)**: no existe aún render ni colisión con el jugador. Los niveles de detalle implementados son «completo (con MOBIL)», «reducido» y «eliminado».
+- Solo turismos: sin autobuses, ciclistas, motos ni emergencias; los agentes no adelantan por el carril contrario.
+- Los peatones no tienen ciclistas, grupos ni cruces indebidos.
+- **Pendiente**: instanciar agentes y peatones en el render y en `#/lab`; medir S-08/S-09 en un worker del navegador; datos reales.
+
+
 **Estado:** diseño. Los presupuestos de agentes son **hipótesis** hasta los spikes S-08 y S-09.
 
 ## 1. Principios
@@ -49,3 +71,7 @@ Presupuesto de CPU en worker (orientativo): tráfico ≤ 3 ms a 20 Hz; peatones 
 - Unitarias: IDM (aproximación a vehículo parado converge sin colisión), MOBIL (no corta cuando el hueco es inseguro).
 - Integración: 10 min de simulación en red sintética con 200 agentes sin colisiones ni bloqueo.
 - Escenarios: STOP, ceda, semáforo, glorieta: ningún agente comete infracciones detectadas por el evaluador en ejecución limpia.
+
+## Actualización (18/12/2026)
+- Campaña de semillas de la versión final: 13 semillas × 600 s, 0 choques, 0 atropellos, 0 infracciones del evaluador; 12 limpias y la semilla 9 con un vehículo eliminado tras 180 s en una cola de STOP (ADR-0014).
+- Instanciado en `#/lab` (escenario «Malla») y con contacto jugador–vehículo detectado (sin respuesta física). `WorldConfig.startTime` permite alinear el reloj del mundo con el de otra sesión.

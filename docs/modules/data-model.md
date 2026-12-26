@@ -77,3 +77,6 @@ Todo permanece en el dispositivo. No hay envío de datos. Los informes pueden co
 ---
 ## Estado de implementación del formato vial (Fase 3, 06/12/2026)
 El subconjunto de A.2 necesario para la Fase 3 está **implementado y validado** en `src/sim-core/road/types.ts` (esquema v1): nodos, aristas, carriles, **conexiones con control**, señales, marcas (línea de detención por carril), pasos de peatones y planes semafóricos. Conflictos, prioridades y semáforos se **derivan al cargar** (no se almacenan). Los **datos reales no existen todavía**; el único fichero es `data/test/test-town.road.json` (sintético). Ver ADR-0012 y `road-network.md`.
+
+## Estado de implementación de los datos del usuario (Fase 6, 20/12/2026)
+Implementado en `src/storage/` (ADR-0017): IndexedDB `zgz-drivesim` v1 con los almacenes `sessions`, `incidents`, `exams`, `lessonProgress` y `profile`; LocalStorage `zgz:prefs`; copia de seguridad con checksum SHA-256; fusión por clave; mecanismo de migraciones (sin migraciones reales: v1 es el primer esquema); cuota y persistencia. **No** hay almacenes de borradores ni de escenarios personalizados (se añadirán cuando existan esas funciones). S-10 (comportamiento en navegadores reales) **sin verificar**.

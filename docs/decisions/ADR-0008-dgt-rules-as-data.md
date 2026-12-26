@@ -1,6 +1,6 @@
 # ADR-0008: Reglas DGT como datos versionados
 
-**Estado:** Propuesto (pendiente de S-12) · **Fecha:** 2026-12-03 · **Decisores:** propietario del proyecto
+**Estado:** Aceptado parcialmente (18/12/2026; S-12 abierto, ver ADR-0015) · **Fecha:** 2026-12-03 · **Decisores:** propietario del proyecto
 
 ## Contexto
 Los criterios oficiales de calificación (versión de diciembre de 2026) cambian con el tiempo. El PDF oficial es una tabla cuyas columnas E/D/L se pierden al extraer texto, y varias webs de terceros citan versiones antiguas.
@@ -19,4 +19,4 @@ Reglas en `data/rules/dgt/criterios-2026-12.json` (clave, clasificación E/D/L, 
 Fácil: actualizar criterios sin reescribir lógica. Difícil: transcripción manual inicial y mantenimiento ante cada nueva versión de la DGT.
 
 ## Acciones
-[ ] S-12 · [ ] Detectores A/B de las reglas confirmadas · [ ] Comprobar la versión vigente antes de cada release.
+[ ] S-12 (parcial: 14 reglas confirmadas, 26 provisionales) · [x] Detectores A/B de las reglas confirmadas (ADR-0015) · [ ] Comprobar la versión vigente antes de cada release.

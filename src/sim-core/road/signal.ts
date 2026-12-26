@@ -41,10 +41,16 @@ export class SignalSystem {
     return this.plans.get(planId)?.cycle ?? 0;
   }
 
+  /** ¿Parpadea el grupo en ámbar intermitente? (plan con `mode: 'flashing-amber'`). Entonces `stateOf` devuelve `amber` y no hay cambio de fase. */
+  isFlashing(group: string): boolean {
+    return this.planOf.get(group)?.data.mode === 'flashing-amber';
+  }
+
   /** Estado del grupo en el instante `t` (s). Un grupo desconocido figura en rojo (lo más prudente). */
   stateOf(group: string, t: number): SignalColor {
     const plan = this.planOf.get(group);
     if (plan === undefined) return 'red';
+    if (plan.data.mode === 'flashing-amber') return 'amber';
     const { phase, tIn } = this.locate(plan, t);
     const ph = plan.data.phases[phase] as SignalPlanData['phases'][number];
     if (!ph.green.includes(group)) return 'red';

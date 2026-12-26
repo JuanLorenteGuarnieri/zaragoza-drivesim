@@ -49,7 +49,7 @@
 
 | ID | Documento | Uso | Estado |
 |---|---|---|---|
-| N-01 | **DGT — Criterios de calificación del examen práctico en vías abiertas, diciembre 2026** | Reglas del evaluador | 🟢 localizado y leído; transcripción pendiente (S-12) |
+| N-01 | **DGT — Criterios de calificación del examen práctico en vías abiertas, diciembre 2026** | Reglas del evaluador | 🟢 localizado y leído; **transcripción parcial (S-12 abierto, ADR-0015)**: 14 reglas confirmadas, 26 provisionales. Página: `dgt.es/.../examen-practico/`; la versión de dic-2026 y el `sha256` del PDF no están verificados |
 | N-02 | Reglamento General de Circulación (RD 1428/2003) y TRLTSV (RDL 6/2015) | Prioridades, señales, límites | 🟡 leer del BOE al implementar cada regla |
 | N-03 | Reglamento General de Conductores (RD 818/2009) | Marco del examen | 🟡 |
 | N-04 | Ordenanza municipal de circulación de Zaragoza | Zonas 30, carriles bici, estacionamiento | 🔴 localizar |
@@ -75,3 +75,9 @@ Cada sector y capa publicada incluirá en `manifest.json`: ID de fuente (esta ta
 ## Nota de la Fase 3 (06/12/2026): catálogo de señales y planes semafóricos
 - **Catálogo de señales (verificado en fuentes web el 06/12/2026):** R-1 ceda el paso, R-2 stop, R-301 velocidad máxima, R-402 intersección de sentido giratorio obligatorio, S-13 situación de un paso para peatones. **Sin resolver:** S-30/S-31 (zona a 30 / fin) en el catálogo anterior frente a la reforma de 2025 (BOE-A-2025-12199), que parece reutilizar S-30 para «zona peatonal»; contrastar con el BOE.
 - **G-12 (planes semafóricos de Zaragoza):** sigue sin localizarse; la Fase 3 usa planes de tiempo fijo **sintéticos**.
+
+## Guía de faltas de terceros (ADR-0016)
+- **Fuente:** https://misfaltasdeconducir.com/guia-fallos y una página por clave (`/fallo/<clave>-<slug>`), consultadas el 19–20/12/2026. Tercero, no oficial; dice basarse en el documento «Criterios de Calificación en Vías Abiertas» de la DGT de **septiembre de 2019**.
+- **Uso:** solo las listas de faltas por gravedad (82 claves, 322 faltas), resumidas en `data/rules/dgt/guia-fallos-extraccion.txt`. El texto divulgativo no se usa.
+- **Licencia/condiciones:** no se han revisado; se guardan descripciones resumidas, no el texto de la página.
+- **Riesgos:** la guía puede divergir del PDF oficial vigente (versión de 2019 frente a la de dic-2026). S-12 sigue abierto.

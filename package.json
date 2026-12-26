@@ -1,7 +1,7 @@
 {
   "name": "zaragoza-drivesim",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "Simulador de conducción urbana de Zaragoza (estático, GitHub Pages).",
   "engines": {
@@ -14,9 +14,14 @@
     "typecheck": "tsc -p tsconfig.sim-core.json --noEmit && tsc -p tsconfig.app.json --noEmit",
     "test": "vitest run",
     "verify:dist": "node scripts/check-dist-base.mjs dist",
-    "ci": "npm run typecheck && npm test && npm run build && npm run verify:dist",
+    "ci": "npm run typecheck && npm run rules:validate && npm test && npm run build && npm run verify:dist",
     "roads:validate": "node --experimental-strip-types --no-warnings scripts/validate-roads.mjs",
-    "roads:emit": "node --experimental-strip-types --no-warnings scripts/validate-roads.mjs --emit"
+    "roads:emit": "node --experimental-strip-types --no-warnings scripts/validate-roads.mjs --emit",
+    "traffic:campaign": "node --experimental-strip-types --no-warnings scripts/traffic-campaign.mjs",
+    "rules:validate": "node --experimental-strip-types --no-warnings scripts/validate-rules.mjs",
+    "rules:emit": "node --experimental-strip-types --no-warnings scripts/validate-rules.mjs --emit",
+    "evaluator:mutate": "node scripts/mutate-evaluator.mjs",
+    "rules:coverage": "node --experimental-strip-types --no-warnings scripts/coverage-report.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -27,6 +32,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

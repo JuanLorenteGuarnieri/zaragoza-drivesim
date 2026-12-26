@@ -1,4 +1,4 @@
-import { buildTestTown, RoadNetwork, SIGN_CODES } from '../sim-core/index.ts';
+import { buildTestGrid, buildTestTown, RoadNetwork, SIGN_CODES } from '../sim-core/index.ts';
 import type { RoadData } from '../sim-core/index.ts';
 
 /**
@@ -18,8 +18,8 @@ export interface TownView {
   readonly start: { readonly x: number; readonly y: number; readonly psi: number };
 }
 
-export function buildTownView(): TownView {
-  const data = buildTestTown();
+/** Vista de una red cualquiera (el pueblo por defecto); `start` es el carril y la posición de salida del coche. */
+export function buildTownView(data: RoadData = buildTestTown(), start: { readonly laneId: string; readonly s: number } = { laneId: 'M0f', s: 8 }): TownView {
   const network = new RoadNetwork(data);
   const lanes = [...network.lanes.values()].map((l) => ({ id: l.data.id, pts: l.line.pts, width: l.data.width }));
   const connections = [...network.connections.values()].map((c) => ({ id: c.data.id, pts: c.line.pts, width: c.width }));
@@ -37,9 +37,14 @@ export function buildTownView(): TownView {
     const off = lane.data.width / 2 + 1.2; // a la derecha del carril
     return { x: p[0] + Math.sin(h) * off, y: p[1] - Math.cos(h) * off, code: s.code, value: s.value ?? null };
   });
-  const m0 = network.lanes.get('M0f')!;
-  const p0 = m0.line.pointAt(8);
-  return { data, network, lanes, connections, stopLines, crossings, signs, start: { x: p0[0], y: p0[1], psi: m0.line.headingAt(8) } };
+  const m0 = network.lanes.get(start.laneId)!;
+  const p0 = m0.line.pointAt(start.s);
+  return { data, network, lanes, connections, stopLines, crossings, signs, start: { x: p0[0], y: p0[1], psi: m0.line.headingAt(start.s) } };
+}
+
+/** Malla sintética 6×5 de la Fase 4 (con tráfico y peatones): el coche sale en el carril de ida de la fila central. */
+export function buildGridView(): TownView {
+  return buildTownView(buildTestGrid(), { laneId: 'H1_2f', s: 20 });
 }
 
 /** Texto corto de un código de señal para dibujarlo en el mapa. */
