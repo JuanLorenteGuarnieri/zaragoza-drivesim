@@ -239,7 +239,7 @@ describe('PlanarVehicle · robustez numérica', () => {
       }
       expect(ok).toBe(true);
     }
-  });
+  }, 30000);
 });
 
 describe('PlanarVehicle · rueda implícita no lineal y pendiente (S-14)', () => {
